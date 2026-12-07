@@ -448,21 +448,20 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
     float minHitDist3x3 = hitTM1 == 0.0 ? NRD_INF : hitTM1;
     float3 currentNormalAveraged = currentNormal;
 
-    [unroll]
-    for (i = -1; i <= 1; i++)
+    [loop] // presering the loop improves performance...
+    for (uint sampleIndex = 0; sampleIndex < 9; sampleIndex++)
     {
-        [unroll]
-        for (j = -1; j <= 1; j++)
-        {
-            // Skipping center pixel
-            if ((i == 0) && (j == 0))
-                continue;
+        i = int(sampleIndex / 3) - 1;
+        j = int(sampleIndex % 3) - 1;
 
-            float4 normalSpecHitT = sharedNormalSpecHitT[sharedMemoryIndex.y + j][sharedMemoryIndex.x + i];
+        // Skipping center pixel
+        if ((i == 0) && (j == 0))
+            continue;
 
-            minHitDist3x3 = min(minHitDist3x3, normalSpecHitT.a == 0.0 ? NRD_INF : normalSpecHitT.a);
-            currentNormalAveraged += normalSpecHitT.rgb;
-        }
+        float4 normalSpecHitT = sharedNormalSpecHitT[sharedMemoryIndex.y + j][sharedMemoryIndex.x + i];
+
+        minHitDist3x3 = min(minHitDist3x3, normalSpecHitT.a == 0.0 ? NRD_INF : normalSpecHitT.a);
+        currentNormalAveraged += normalSpecHitT.rgb;
     }
     currentNormalAveraged /= 9.0;
 
