@@ -10,6 +10,8 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
 
 #include "NRDIntegration.h"
 
+#include "Extensions/NRILegacy.h"
+
 #ifdef _WIN32
 #    include <malloc.h>
 #else
@@ -17,7 +19,7 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
 #endif
 
 static_assert(NRD_VERSION_MAJOR >= 4 && NRD_VERSION_MINOR >= 18, "Unsupported NRD version!");
-static_assert(NRI_VERSION >= 192, "Unsupported NRI version!");
+static_assert(NRI_VERSION >= 193, "Unsupported NRI version!");
 
 #define NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(expr) \
     if ((expr) != nri::Result::SUCCESS) \
@@ -239,6 +241,9 @@ bool Integration::RecreatePipelines() {
 }
 
 bool Integration::_CreateResources() {
+    nri::LegacyInterface iLegacy = {};
+    NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(nri::nriGetInterface(*m_Device, NRI_INTERFACE(nri::LegacyInterface), &iLegacy));
+
     const InstanceDesc& instanceDesc = *GetInstanceDesc(*m_Instance);
     const nri::DeviceDesc& deviceDesc = m_iCore.GetDeviceDesc(*m_Device);
     const uint32_t poolSize = instanceDesc.permanentPoolSize + instanceDesc.transientPoolSize;
@@ -280,7 +285,7 @@ bool Integration::_CreateResources() {
                 textureDesc.width = w;
                 textureDesc.height = h;
 
-                NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(m_iCore.CreateTexture(*m_Device, textureDesc, texture));
+                NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(iLegacy.CreateTexture(*m_Device, textureDesc, texture));
 
                 if (i < instanceDesc.permanentPoolSize)
                     snprintf(name, sizeof(name), "%s::P(%u)", m_Desc.name, i);
@@ -297,7 +302,7 @@ bool Integration::_CreateResources() {
 
             { // Adjust memory usage
                 nri::MemoryDesc memoryDesc = {};
-                m_iCore.GetTextureMemoryDesc(*texture, nri::MemoryLocation::DEVICE, memoryDesc);
+                iLegacy.GetTextureMemoryDesc(*texture, nri::MemoryLocation::DEVICE, memoryDesc);
 
                 if (i < instanceDesc.permanentPoolSize)
                     m_PermanentPoolSize += memoryDesc.size;
@@ -324,13 +329,10 @@ bool Integration::_CreateResources() {
         nri::BufferDesc bufferDesc = {};
         bufferDesc.size = m_ConstantBufferSize;
         bufferDesc.usage = nri::BufferUsageBits::CONSTANT;
-        NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(m_iCore.CreateBuffer(*m_Device, bufferDesc, m_ConstantBuffer));
+        NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(iLegacy.CreateBuffer(*m_Device, bufferDesc, m_ConstantBuffer));
     }
 
     { // Bind resources to memory
-        nri::HelperInterface iHelper = {};
-        NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(nri::nriGetInterface(*m_Device, NRI_INTERFACE(nri::HelperInterface), &iHelper));
-
         std::vector<nri::Texture*> textures(m_TexturePool.size(), nullptr);
         for (size_t i = 0; i < m_TexturePool.size(); i++)
             textures[i] = m_TexturePool[i].nri.texture;
@@ -342,9 +344,9 @@ bool Integration::_CreateResources() {
         resourceGroupDesc.residencyPriority = m_Desc.residencyPriority;
 
         size_t baseAllocation = m_MemoryAllocations.size();
-        size_t allocationNum = iHelper.CalculateAllocationNumber(*m_Device, resourceGroupDesc);
+        size_t allocationNum = iLegacy.CalculateAllocationNumber(*m_Device, resourceGroupDesc);
         m_MemoryAllocations.resize(baseAllocation + allocationNum, nullptr);
-        NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(iHelper.AllocateAndBindMemory(*m_Device, resourceGroupDesc, m_MemoryAllocations.data() + baseAllocation));
+        NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(iLegacy.AllocateAndBindMemory(*m_Device, resourceGroupDesc, m_MemoryAllocations.data() + baseAllocation));
 
         resourceGroupDesc = {};
         resourceGroupDesc.memoryLocation = nri::MemoryLocation::DEVICE_UPLOAD; // soft fallback to "HOST_UPLOAD"
@@ -353,7 +355,7 @@ bool Integration::_CreateResources() {
 
         baseAllocation = m_MemoryAllocations.size();
         m_MemoryAllocations.resize(baseAllocation + 1, nullptr);
-        NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(iHelper.AllocateAndBindMemory(*m_Device, resourceGroupDesc, m_MemoryAllocations.data() + baseAllocation));
+        NRD_INTEGRATION_RETURN_FALSE_ON_FAILURE(iLegacy.AllocateAndBindMemory(*m_Device, resourceGroupDesc, m_MemoryAllocations.data() + baseAllocation));
     }
 
     { // Constant buffer view
