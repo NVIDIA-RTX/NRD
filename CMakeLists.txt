@@ -157,7 +157,7 @@ if(NOT TARGET NRI AND NRD_NRI)
         nri
         DOWNLOAD_EXTRACT_TIMESTAMP 1
         DOWNLOAD_NO_PROGRESS 1
-        URL "https://github.com/NVIDIA-RTX/NRI/archive/b44e83e758feb07764d855ceeabaa4b7527cfdc8.zip"
+        URL "https://github.com/NVIDIA-RTX/NRI/archive/520ffb5fc3e3604e14f8d345eb9279fb7ad9f058.zip"
     )
     list(APPEND DEPS nri)
 endif()
