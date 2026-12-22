@@ -69,17 +69,17 @@ namespace nrd
         //=============================================================================================================================
 
         // Radiance and hit distance (RGBA16f+)
-        //      REBLUR: use "REBLUR_FrontEnd_PackRadianceAndNormHitDist" for encoding
+        //      REBLUR: use "REBLUR_FrontEnd_PackRadianceAndCompressedHitDist" for encoding
         //      RELAX: use "RELAX_FrontEnd_PackRadianceAndHitDist" for encoding
         IN_DIFF_RADIANCE_HITDIST,
         IN_SPEC_RADIANCE_HITDIST,
 
-        // Hit distance (R8+)
-        //      REBLUR: use "REBLUR_FrontEnd_GetNormHitDist" for encoding
+        // Compressed hit distance (R16f+)
+        //      REBLUR: use "REBLUR_FrontEnd_CompressHitDist" for encoding
         IN_DIFF_HITDIST,
         IN_SPEC_HITDIST,
 
-        // Sampling direction and normalized hit distance (RGBA8+)
+        // Signed directional coefficients and compressed hit distance (RGBA16f+)
         //      REBLUR: use "REBLUR_FrontEnd_PackDirectionalOcclusion" for encoding
         IN_DIFF_DIRECTION_HITDIST,
 
@@ -106,9 +106,10 @@ namespace nrd
 
         // IMPORTANT: Most of denoisers do not write into output pixels outside of "CommonSettings::denoisingRange"!
 
-        // Radiance and normalized hit distance (occlusion) or history length
-        //      REBLUR: use "REBLUR_BackEnd_UnpackRadianceAndNormHitDist" for decoding (R11G11B10f+)
-        //          .w = diffuse or specular occlusion (default) or history length in frames if "ReblurSettings::returnHistoryLengthInsteadOfOcclusion = true"
+        // Radiance and compressed hit distance or history length
+        //      REBLUR: use "REBLUR_BackEnd_UnpackRadiance" for decoding (R11G11B10f+)
+        //          .w = compressed hit distance (default) or history length in frames if "ReblurSettings::returnHistoryLengthInsteadOfOcclusion = true"
+        //          Use "REBLUR_BackEnd_UnpackOcclusion" on the compressed distance for AO / SO in [0; 1]
         //      RELAX: use "RELAX_BackEnd_UnpackRadiance" for decoding (R11G11B10f+)
         //          .w = diffuse history length in frames
         OUT_DIFF_RADIANCE_HITDIST,
@@ -116,20 +117,23 @@ namespace nrd
 
         // SH data
         //      REBLUR: use "REBLUR_BackEnd_UnpackSh" for decoding (2x RGBA16f+)
-        //          .normHitDist = diffuse or specular occlusion (default) or history length in frames if "ReblurSettings::returnHistoryLengthInsteadOfOcclusion = true"
+        //          .special = compressed hit distance (default) or history length in frames if "ReblurSettings::returnHistoryLengthInsteadOfOcclusion = true"
+        //          Use "REBLUR_BackEnd_UnpackOcclusion" on the compressed distance for AO / SO in [0; 1]
         //      RELAX: use "RELAX_BackEnd_UnpackSh" for decoding (2x RGBA16f+)
-        //          .normHitDist = diffuse history length in frames
+        //          .special = diffuse history length in frames
         OUT_DIFF_SH0,
         OUT_DIFF_SH1,
         OUT_SPEC_SH0,
         OUT_SPEC_SH1,
 
-        // Normalized hit distance (R8+)
+        // Compressed hit distance (R16f+)
+        //      REBLUR: use "REBLUR_BackEnd_UnpackOcclusion" for AO / SO in [0; 1]
         OUT_DIFF_HITDIST,
         OUT_SPEC_HITDIST,
 
-        // Bent normal and normalized hit distance (RGBA8+)
+        // Signed directional coefficients and compressed hit distance (RGBA16f+)
         //      REBLUR: use "REBLUR_BackEnd_UnpackDirectionalOcclusion" for decoding
+        //      Resolve the SG, then use "REBLUR_BackEnd_UnpackOcclusion" on the resolved scalar for [0; 1] occlusion
         OUT_DIFF_DIRECTION_HITDIST,
 
         // Shadow and optional transcluceny (R8+ or RGBA8+)

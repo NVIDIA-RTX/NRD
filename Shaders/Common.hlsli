@@ -510,12 +510,17 @@ float2 GetGeometryWeightParams( float planeDistSensitivity, float frustumSize, f
     return float2( a, -b );
 }
 
-float2 GetHitDistanceWeightParams( float hitDist, float nonLinearAccumSpeed )
+float2 GetHitDistanceWeightParams( float hitDist, float nonLinearAccumSpeed, float historyFixFrameNum )
 {
     // This math is fragile!
     // - non-denoised ( only accumulated ) hit distances are needed to reduce bias and to avoid "banding" if history is long
     // - firefly suppressor for hit distances is needed to minimize "sparse bright pixels" on specular lobe boundaries
     float a = 1.0 / nonLinearAccumSpeed;
+
+    // Relax hit distance rejection if history is young and considered to be unreliable.
+    // Must not pop up in "Pre Pass"
+    a *= saturate( a / ( 2.0 * historyFixFrameNum + 1.0 ) );
+
     float b = hitDist * a;
 
     return float2( a, -b );

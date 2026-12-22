@@ -39,7 +39,7 @@ Special thanks:
 #define NRD_VERSION_MAJOR 4
 #define NRD_VERSION_MINOR 18
 #define NRD_VERSION_BUILD 1
-#define NRD_VERSION_DATE "25 November 2026"
+#define NRD_VERSION_DATE "22 December 2026"
 
 #if defined(_WIN32)
     #define NRD_CALL __stdcall

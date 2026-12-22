@@ -129,11 +129,42 @@ float RemapRoughnessToResponsiveFactor( float roughness )
     return Math::SmoothStep01( amount );
 }
 
-// Misc ( templates )
+float GetFireflySuppressorMultiplier( float accumSpeed )
+{
+    // IMPORTANT: must account for the compression used in "REBLUR_FrontEnd_CompressHitDist"!
+    // "multiplier" limits the accumulated result to "history * multiplier".
+    // For "result = lerp( history, current, beta )", clamping starts when "result > history * multiplier".
+    // Or equivalently "current > history * threshold", where "threshold = 1.0 + ( multiplier - 1.0 ) / beta".
+    // "beta" is the actual weight of the current sample in the EMA, often equal to "nonLinearAccumSpeed".
+    // Hit distance accumulation can use a larger beta due to its roughness-dependent minimum.
+    // For "beta == nonLinearAccumSpeed", "threshold = 1.0 + youngHistoryIncrease"
+    float nonLinearAccumSpeed = 1.0 / ( 1.0 + accumSpeed );
+    float youngHistoryIncrease = 1.0;// "+ 6.0 * nonLinearAccumSpeed" addition seems reasonable but it adds "pimples" on wide-open specular if history is young (but doesn't worsen diffuse)
+    float multiplier = 1.0 + nonLinearAccumSpeed * youngHistoryIncrease;
 
-// Hit distance is normalized
-float ClampNegativeHitDistToZero( float hitDist )
-{ return saturate( hitDist ); }
+    return multiplier;
+}
+
+// Linear scaling fits occlusion fast history into R8_UNORM and preserves interpolation
+float PackFastHistory( float history )
+{
+    #if( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO )
+        return saturate( history * 0.5 );
+    #else
+        return history;
+    #endif
+}
+
+float UnpackFastHistory( float history )
+{
+    #if( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO )
+        return history * 2.0;
+    #else
+        return history;
+    #endif
+}
+
+// Misc ( templates )
 
 float GetLumaScale( float currLuma, float newLuma )
 {
@@ -163,7 +194,7 @@ float GetLumaScale( float currLuma, float newLuma )
     { return newLuma; }
 
     float ClampNegativeToZero( float input )
-    { return ClampNegativeHitDistToZero( input ); }
+    { return REBLUR_ClampCompressedHitDist( input ); }
 
 #elif( NRD_MODE == NRD_MODE_DO )
 
@@ -186,7 +217,7 @@ float GetLumaScale( float currLuma, float newLuma )
     { return float4( input.xyz * GetLumaScale( input.w, newLuma ), newLuma ); }
 
     float4 ClampNegativeToZero( float4 input )
-    { return ChangeLuma( input, ClampNegativeHitDistToZero( input.w ) ); }
+    { return ChangeLuma( input, REBLUR_ClampCompressedHitDist( input.w ) ); }
 
 #else
 
@@ -227,7 +258,7 @@ float GetLumaScale( float currLuma, float newLuma )
             input.xyz = max( input.xyz, 0.0 );
         #endif
 
-        input.w = ClampNegativeHitDistToZero( input.w );
+        input.w = REBLUR_ClampCompressedHitDist( input.w );
 
         return input;
     }

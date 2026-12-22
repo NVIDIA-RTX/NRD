@@ -330,7 +330,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         if( diff.w == 0.0 )
             result.xyz = float3( 1, 0, 0 );
         else
-            result.xyz = diff.w != saturate( diff.w ) ? float3( 1, 0, 1 ) : diff.w;
+            result.xyz = diff.w != REBLUR_ClampCompressedHitDist( diff.w ) ? float3( 1, 0, 1 ) : diff.w;
 
         result.xyz *= float( !isInf );
         result.w = 1.0;
@@ -351,7 +351,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         if( spec.w == 0.0 )
             result.xyz = float3( 1, 0, 0 );
         else
-            result.xyz = spec.w != saturate( spec.w ) ? float3( 1, 0, 1 ) : spec.w;
+            result.xyz = spec.w != REBLUR_ClampCompressedHitDist( spec.w ) ? float3( 1, 0, 1 ) : spec.w;
 
         result.xyz *= float( !isInf );
         result.w = 1.0;

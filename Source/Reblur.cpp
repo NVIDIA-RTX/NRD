@@ -31,11 +31,11 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
 #define REBLUR_OCCLUSION_TEMPORAL_ACCUMULATION_PERMUTATION_NUM  8
 
 // Formats
-#define REBLUR_FORMAT                                    Format::RGBA16_SFLOAT // .xyz - color, .w - normalized hit distance
-#define REBLUR_FORMAT_FAST_HISTORY                       Format::R16_SFLOAT    // .x - luminance
-#define REBLUR_FORMAT_OCCLUSION                          Format::R16_UNORM
-#define REBLUR_FORMAT_OCCLUSION_FAST_HISTORY             Format::R8_UNORM // TODO: keep an eye on precision, but can be even used for the main history if accumulation is not as long
-#define REBLUR_FORMAT_DIRECTIONAL_OCCLUSION              Format::RGBA16_SNORM
+#define REBLUR_FORMAT                                    Format::RGBA16_SFLOAT  // .xyz - color, .w - compressed hit distance
+#define REBLUR_FORMAT_FAST_HISTORY                       Format::R16_SFLOAT     // .x - luminance
+#define REBLUR_FORMAT_OCCLUSION                          Format::R16_SFLOAT
+#define REBLUR_FORMAT_OCCLUSION_FAST_HISTORY             Format::R8_UNORM       // uses encoding to fit compressed hit distance [0; 2] range
+#define REBLUR_FORMAT_DIRECTIONAL_OCCLUSION              Format::RGBA16_SFLOAT
 #define REBLUR_FORMAT_DIRECTIONAL_OCCLUSION_FAST_HISTORY REBLUR_FORMAT_OCCLUSION_FAST_HISTORY
 #define REBLUR_FORMAT_PREV_VIEWZ                         Format::R32_SFLOAT
 #define REBLUR_FORMAT_PREV_INTERNAL_DATA                 Format::R16_UINT

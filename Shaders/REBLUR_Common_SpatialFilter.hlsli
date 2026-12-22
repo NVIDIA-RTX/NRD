@@ -108,8 +108,8 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
         float NoD = abs( dot( Nv, Dv.xyz ) );
         float smc = GetSpecMagicCurve( ROUGHNESS, 0.5 ); // 0.5 matches previously used "sqrt( ROUGHNESS )" and fixes "roughnes < 0.1"
 
-        float hitDistScale = _REBLUR_GetHitDistanceNormalization( viewZ, gHitDistSettings.xyz, ROUGHNESS );
-        float hitDist = ExtractHitDist( result ) * hitDistScale;
+        float compressedHitDist = ExtractHitDist( result );
+        float hitDist = REBLUR_DecompressHitDist( compressedHitDist, viewZ, gHitDistSettings.xyz, ROUGHNESS );
         float hitDistFactor = GetHitDistFactor( hitDist, frustumSize ); // using "hitDist * NoD" worsens denoising at glancing angles
 
         // Blur radius
@@ -137,7 +137,7 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
         float normalWeightParam = GetNormalWeightParam( NON_LINEAR_ACCUM_SPEED, gLobeAngleFraction, ROUGHNESS ) / fractionScale;
         float2 roughnessWeightParams = GetRoughnessWeightParams( ROUGHNESS, gRoughnessFraction * fractionScale );
 
-        float2 hitDistanceWeightParams = GetHitDistanceWeightParams( ExtractHitDist( result ), NON_LINEAR_ACCUM_SPEED );
+        float2 hitDistanceWeightParams = GetHitDistanceWeightParams( ExtractHitDist( result ), NON_LINEAR_ACCUM_SPEED, gHistoryFixFrameNum );
         float minHitDistWeight = gMinHitDistanceWeight * fractionScale * smc;
 
         // Gradually reduce "minHitDistWeight" to squeeze more shadow details
@@ -245,7 +245,7 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
         #if( REBLUR_SPATIAL_PASS == REBLUR_PRE_PASS && REBLUR_SPATIAL_LOBE == REBLUR_SPEC )
             // Min hit distance for tracking, ignoring 0 values ( which still can be produced by VNDF sampling )
             // TODO: if trimming is off min hitDist can come from samples with very low probabilities, it worsens reprojection
-            float hs = ExtractHitDist( s ) * _REBLUR_GetHitDistanceNormalization( zs, gHitDistSettings.xyz, Ns.w );
+            float hs = REBLUR_DecompressHitDist( ExtractHitDist( s ), zs, gHitDistSettings.xyz, Ns.w );
             float geometryWeight = w * NoV * float( hs != 0.0 );
             if( Rng::Hash::GetFloat( ) < geometryWeight )
                 hitDistForTracking = min( hitDistForTracking, hs );
@@ -285,13 +285,13 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
 
         // Keep hit distances unprocessed to avoid bias and self-inference
     #if( REBLUR_SPATIAL_PASS != REBLUR_PRE_PASS && NRD_MODE != NRD_MODE_OCCLUSION && NRD_MODE != NRD_MODE_DO )
-        result.w = hitDist / hitDistScale;
+        result.w = compressedHitDist;
     #endif
 
 #if( REBLUR_SPATIAL_PASS == REBLUR_PRE_PASS )
     #if( REBLUR_SPATIAL_LOBE == REBLUR_SPEC )
         // Output
-        NRD_SURFACE( gOut_SpecHitDistForTracking, pixelPos ) = hitDistForTracking == NRD_INF ? 0.0 : hitDistForTracking;
+        NRD_SURFACE( gOut_SpecHitDistForTracking, pixelPos ) = hitDistForTracking == NRD_INF ? 0.0 : min( hitDistForTracking, NRD_FP16_MAX );
     #endif
     }
 

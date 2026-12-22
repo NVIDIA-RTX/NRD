@@ -131,14 +131,12 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
 
         hitDistForTracking = hitDistForTracking == NRD_INF ? 0.0 : hitDistForTracking;
 
-        float hitDistNormalization = _REBLUR_GetHitDistanceNormalization( viewZ, gHitDistSettings.xyz, roughness );
-        #if( NRD_MODE == NRD_MODE_OCCLUSION )
-            hitDistForTracking *= hitDistNormalization;
-        #else
-            hitDistForTracking *= gSpecPrepassBlurRadius == 0.0 ? hitDistNormalization : 1.0;
+        #if( NRD_MODE != NRD_MODE_OCCLUSION )
+            if( gSpecPrepassBlurRadius == 0.0 )
         #endif
+                hitDistForTracking = REBLUR_DecompressHitDist( hitDistForTracking, viewZ, gHitDistSettings.xyz, roughness );
 
-        NRD_SURFACE( gOut_SpecHitDistForTracking, pixelPos ) = hitDistForTracking;
+        NRD_SURFACE( gOut_SpecHitDistForTracking, pixelPos ) = min( hitDistForTracking, NRD_FP16_MAX );
     #endif
 
     // Previous position and surface motion uv
@@ -709,7 +707,8 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
             float nonLinearAccumSpeed = 1.0 / ( 1.0 + smbSpecAccumSpeed );
             // TODO: unprotected filtering if "outputRectOrigin" != 0
             float hPrev = ExtractHitDist( gHistory_Spec.SampleLevel( gLinearClamp, smbPixelUv * gResolutionScalePrev + float2( NRD_PIXEL_POS( gHistory_Spec, int2( 0, 0 ) ) ) * gResourceSizeInvPrev, 0 ) ); // this is safe because "history" is always "cleared" on startup, the rest is handled by "lerp" below
-            float h = lerp( hPrev, ExtractHitDist( spec ), nonLinearAccumSpeed ) * hitDistNormalization;
+            float hCurr = lerp( hPrev, ExtractHitDist( spec ), nonLinearAccumSpeed );
+            float h = REBLUR_DecompressHitDist( hCurr, viewZ, gHitDistSettings.xyz, roughness );
 
             float tana0 = ImportanceSampling::GetSpecularLobeTanHalfAngle( roughnessModified, NRD_MAX_PERCENT_OF_LOBE_VOLUME ); // base lobe angle
             tana0 *= lerp( NoV, 1.0, roughnessModified ); // make more strict if NoV is low and lobe is very V-dependent
@@ -800,7 +799,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
 
             // Avoid negative values
             specHistory = ClampNegativeToZero( specHistory );
-            specFastHistory = max( specFastHistory, 0.0 );
+            specFastHistory = max( UnpackFastHistory( specFastHistory ), 0.0 );
         }
 
         // Accumulation
@@ -836,8 +835,8 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
             specResult = ChangeLuma( specResult, specLumaClamped );
 
             // This is required for "hit distance weight" to work
-            float specHitDistMaxRelativeIntensity = 1.2 + 1.0 / ( specAccumSpeed + 1.0 );
-            specResult.w = lerp( specResult.w, min( specResult.w, specHistory.w * specHitDistMaxRelativeIntensity ), specAntifireflyFactor );
+            float specHitDistFireflySuppressorMultiplier = GetFireflySuppressorMultiplier( specAccumSpeed );
+            specResult.w = lerp( specResult.w, min( specResult.w, specHistory.w * specHitDistFireflySuppressorMultiplier ), specAntifireflyFactor );
         }
         #endif
 
@@ -862,7 +861,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
                 specFastResult = lerp( specFastResult, specFastClamped, specAntifireflyFactor );
             #endif
 
-            NRD_SURFACE( gOut_SpecFast, pixelPos ) = specFastResult;
+            NRD_SURFACE( gOut_SpecFast, pixelPos ) = PackFastHistory( specFastResult );
         }
 
         // Debug
@@ -942,7 +941,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
 
             // Avoid negative values
             diffHistory = ClampNegativeToZero( diffHistory );
-            diffFastHistory = max( diffFastHistory, 0.0 );
+            diffFastHistory = max( UnpackFastHistory( diffFastHistory ), 0.0 );
         }
 
         // Accumulation
@@ -974,8 +973,8 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
             diffResult = ChangeLuma( diffResult, diffLumaClamped );
 
             // This is required for "hit distance weight" to work
-            float diffHitDistMaxRelativeIntensity = 1.2 + 1.0 / ( diffAccumSpeed + 1.0 );
-            diffResult.w = lerp( diffResult.w, min( diffResult.w, diffHistory.w * diffHitDistMaxRelativeIntensity ), diffAntifireflyFactor );
+            float diffHitDistFireflySuppressorMultiplier = GetFireflySuppressorMultiplier( diffAccumSpeed );
+            diffResult.w = lerp( diffResult.w, min( diffResult.w, diffHistory.w * diffHitDistFireflySuppressorMultiplier ), diffAntifireflyFactor );
         #endif
 
         // Output
@@ -999,7 +998,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
                 diffFastResult = lerp( diffFastResult, diffFastClamped, diffAntifireflyFactor );
             #endif
 
-            NRD_SURFACE( gOut_DiffFast, pixelPos ) = diffFastResult;
+            NRD_SURFACE( gOut_DiffFast, pixelPos ) = PackFastHistory( diffFastResult );
         }
     #else
         float diffAccumSpeed = 0;

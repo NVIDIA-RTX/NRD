@@ -51,7 +51,7 @@ NRD is easy to use:
   - on each frame call `NewFrame`, `SetCommonSettings`, `SetDenoiserSettings` and `Denoise`
 - SHADER code - use [NRD.hlsli](https://github.com/NVIDIA-RTX/NRD/blob/master/Shaders/NRD.hlsli)
   - use `NRD_FrontEnd_Spec*` and `NRD_FrontEnd_TrimHitDistance` helpers in your path tracer (see [example](#integration))
-  - use `[RELAX/REBLUR/SIGMA]_FrontEnd_Pack*` and `REBLUR_FrontEnd_GetNormHitDist` functions in the shader code to pack data for [noisy inputs](#noisy-inputs)
+  - use `[RELAX/REBLUR/SIGMA]_FrontEnd_Pack*` and `REBLUR_FrontEnd_CompressHitDist` functions in the shader code to pack data for [noisy inputs](#noisy-inputs)
     - use `NRD_MaterialFactors` to convert noisy irradiance into radiance before "packing" data (remove materials)
   - use `[RELAX/REBLUR/SIGMA]_BackEnd_Unpack*` functions from `NRD.hlsli` to unpack data from outputs
     - for "SH" denoisers apply SG/SH resolve and re-jittering (see [Interaction with upscalers](#interaction-with-upscaling-dlssfsrxesstaau))
@@ -330,10 +330,10 @@ for (int path = 0; path < pathNum; path++)
             ray1 = ray;
     }
 
-    // Normalize hit distances for REBLUR
-    float normHitDist = accumulatedHitDist;
+    // Compress hit distances for REBLUR
+    float compressedHitDist = accumulatedHitDist;
     if (REBLUR)
-        normHitDist = REBLUR_FrontEnd_GetNormHitDist(accumulatedHitDist, primaryHit.viewZ, gHitDistSettings, isDiffusePath ? 1.0 : primaryHit.roughness);
+        compressedHitDist = REBLUR_FrontEnd_CompressHitDist(accumulatedHitDist, primaryHit.viewZ, gHitDistSettings, isDiffusePath ? 1.0 : primaryHit.roughness);
 
     // Accumulate diffuse and specular separately for denoising
     if (isDiffusePath)
@@ -341,7 +341,7 @@ for (int path = 0; path < pathNum; path++)
         diffPathNum++;
 
         out.diffRadiance += Lsum;
-        out.diffHitDist += normHitDist;
+        out.diffHitDist += compressedHitDist;
 
         if (SH)
             out.diffDirection += ray1;
@@ -351,9 +351,9 @@ for (int path = 0; path < pathNum; path++)
         out.specRadiance += Lsum;
 
         if (!OCCLUSION)
-            NRD_FrontEnd_SpecHitDistAveraging_Add(out.specHitDist, normHitDist);
+            NRD_FrontEnd_SpecHitDistAveraging_Add(out.specHitDist, compressedHitDist);
         else
-          out.specHitDist += normHitDist;
+          out.specHitDist += compressedHitDist;
 
         if (SH)
             out.specDirection += ray1;
@@ -415,8 +415,8 @@ else
     }
     else
     {
-        outDiff = REBLUR_FrontEnd_PackRadianceAndNormHitDist( out.diffRadiance, out.diffHitDist, USE_SANITIZATION );
-        outSpec = REBLUR_FrontEnd_PackRadianceAndNormHitDist( out.specRadiance, out.specHitDist, USE_SANITIZATION );
+        outDiff = REBLUR_FrontEnd_PackRadianceAndCompressedHitDist( out.diffRadiance, out.diffHitDist, USE_SANITIZATION );
+        outSpec = REBLUR_FrontEnd_PackRadianceAndCompressedHitDist( out.specRadiance, out.specHitDist, USE_SANITIZATION );
     }
 }
 ```
@@ -448,6 +448,8 @@ else
   - Use `CommonSettings::isMotionVectorInWorldSpace = false` and `CommonSettings::motionVectorScale[2] != 0` for 2.5D screen-space motion
 
 * **IN\_NORMAL\_ROUGHNESS** - surface world-space normal and *linear* roughness
+
+  Linear roughness is `sqrt(m)`, where `m = alpha` is the GGX roughness parameter.
 
   Normal and roughness encoding must be controlled via *Cmake* parameters `NRD_NORMAL_ENCODING` and `NRD_ROUGHNESS_ENCODING`. Encoding settings can be known at runtime by accessing `LibraryDesc::normalEncoding` and `LibraryDesc::roghnessEncoding` respectively. `NormalEncoding` and `RoughnessEncoding` enums briefly describe encoding variants. It's recommended to use `NRD.hlsli/NRD_FrontEnd_PackNormalAndRoughness` to match decoding.
 
@@ -517,7 +519,7 @@ Hit distance (*REBLUR* and *RELAX*):
   - *NRD sample* uses more complex approach for accumulating `hitT` along the path, which takes into account energy dissipation due to lobe spread and curvature at the current hit
 - probabilistic split for 2nd+ bounces is absolutely acceptable
 - in case of many paths per pixel `hitT` for specular must be "averaged" by `NRD.hlsli/NRD_FrontEnd_SpecHitDistAveraging_*` functions
-- for *REBLUR* hits distance must be normalized using `NRD.hlsli/REBLUR_FrontEnd_GetNormHitDist`
+- for *REBLUR* hit distance must be compressed using `NRD.hlsli/REBLUR_FrontEnd_CompressHitDist`
 - when using advanced sampling techniques (like *RIS*, *MIS*, *RESTIR*) `hitT` of a chosen sample cannot be simply passed to *NRD*, because these methods often pick a single ray (e.g., to a specific light source) to represent multiple potential reflections. This `hitT` must be probabilistically "filtered" (accepted or rejected) "through the lens" of the actual BRDF lobes. It may be done using *BRDF terms* and *PDF*. If such `hitT` is rejected, *in-lobe* hit distance must be used as the fallback
 - always ignore `0 hitT` produced by *RESTIR* in disocclusions
 
@@ -572,8 +574,8 @@ where:
 - Viewport 7 - amount of virtual history
 - Viewport 8 - number of accumulated frames for diffuse signal (checkerboarded *red* = `history reset`)
 - Viewport 11 - number of accumulated frames for specular signal (checkerboarded *red* = `history reset`)
-- Viewport 12 - input normalized `hitT` for diffuse signal (ambient occlusion, AO)
-- Viewport 15 - input normalized `hitT` for specular signal (specular occlusion, SO)
+- Viewport 12 - input compressed `hitT` for diffuse signal
+- Viewport 15 - input compressed `hitT` for specular signal
 
 ## MATERIAL DEMODULATION
 
@@ -608,7 +610,7 @@ Best practices:
 - may be helpful when *NRD* works in conjunction with upscalers (since they may amplify noise)
 - IMPORTANT: under camera or object motion, the screen-space blue noise grid effectively "scans" across the world, which naturally prevents samples from getting "stuck" but at the same time may temporarily increase variance
 
-Example: "blue" noise [implementation](https://github.com/NVIDIA-RTX/NRD-Sample/blob/dc7bd65b43aac7b5fe807ca8f3e3ab87d5e78ff2/Shaders/Include/RaytracingShared.hlsli#L676) in the NRD sample (search for `USE_BLUE_NOISE_FOR_RADIANCE` and `USE_BLUE_NOISE_FOR_SHADOWS`).
+Example: "blue" noise [implementation](https://github.com/NVIDIA-RTX/NRD-Sample/blob/dc7bd65b43aac7b5fe807ca8f3e3ab87d5e78ff2/Shaders/Include/RaytracingShared.hlsli#L676) in the NRD sample (search for `USE_BLUE_NOISE_FOR_RAY_GENERATION` and `USE_BLUE_NOISE_FOR_SHADOWS`).
 
 ## INTERACTION WITH PRIMARY SURFACE REPLACEMENTS
 
@@ -755,9 +757,13 @@ NRD_MaterialFactors( N, V, albedo, Rf0, roughness, diffFactor, specFactor );
 
     // Misc data
     //    history length  - "returnHistoryLengthInsteadOfOcclusion = true"
-    //    AO / SO         - "returnHistoryLengthInsteadOfOcclusion = false" ( REBLUR only )
-    diff.w = diffSg.normHitDist;
-    spec.w = specSg.normHitDist;
+    //    compressed hit distance - "returnHistoryLengthInsteadOfOcclusion = false" ( REBLUR only )
+    diff.w = diffSg.special;
+    spec.w = specSg.special;
+
+    // For AO / SO instead, when history length output is disabled:
+    // diff.w = REBLUR_BackEnd_UnpackOcclusion( diffSg.special );
+    // spec.w = REBLUR_BackEnd_UnpackOcclusion( specSg.special );
 #endif
 ```
 
@@ -933,7 +939,7 @@ maxAccumulatedFrameNum > maxFastAccumulatedFrameNum > historyFixFrameNum
 
 **[REBLUR]** If more performance is needed, consider using `REBLUR_PERFORMANCE_MODE = ON`.
 
-**[REBLUR]** *REBLUR* expects hit distances in a normalized form. To avoid mismatching, `NRD.hlsli/REBLUR_FrontEnd_GetNormHitDist` must be used for normalization. Normalization parameters should be passed into *NRD* as `HitDistanceParameters` for internal hit distance denormalization. Some tweaking can be needed here, but in most cases default `HitDistanceParameters` works well. *REBLUR* outputs denoised normalized hit distance, which can be used by the application as ambient or specular occlusion (AO & SO) (see unpacking functions from `NRD.hlsli`).
+**[REBLUR]** Compress hit distances using `REBLUR_FrontEnd_CompressHitDist` and the configured `HitDistanceParameters`, passing `isDiffuse ? 1.0 : roughness` as the roughness argument; the compressed range is currently [0; 2]. In case of "OCCLUSION" denoiser variants, saturate the final occlusion value using `REBLUR_BackEnd_UnpackOcclusion` before using it as ambient or specular occlusion (AO / SO).
 
 **[REBLUR/RELAX]** Antilag parameters need to be carefully tuned. Initial integration should be done with disabled antilag.
 
