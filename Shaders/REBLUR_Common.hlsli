@@ -131,6 +131,11 @@ float RemapRoughnessToResponsiveFactor( float roughness )
 
 float GetFireflySuppressorMultiplier( float accumSpeed )
 {
+    return gFireflySuppressorMinRelativeScale + REBLUR_FIREFLY_SUPPRESSOR_MAX_RELATIVE_INTENSITY / ( max( accumSpeed - gHistoryFixFrameNum, 0.0 ) + 1.0 );
+}
+
+float GetHitDistFireflySuppressorMultiplier( float accumSpeed )
+{
     // IMPORTANT: must account for the compression used in "REBLUR_FrontEnd_CompressHitDist"!
     // "multiplier" limits the accumulated result to "history * multiplier".
     // For "result = lerp( history, current, beta )", clamping starts when "result > history * multiplier".

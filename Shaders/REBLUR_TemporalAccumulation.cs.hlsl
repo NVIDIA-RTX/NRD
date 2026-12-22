@@ -818,7 +818,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         #endif
 
         // Firefly suppressor
-        float specMaxRelativeIntensity = gFireflySuppressorMinRelativeScale + REBLUR_FIREFLY_SUPPRESSOR_MAX_RELATIVE_INTENSITY / ( specAccumSpeed + 1.0 );
+        float specFireflySuppressorMultiplier = GetFireflySuppressorMultiplier( specAccumSpeed );
 
         float specAntifireflyFactor = specAccumSpeed * gMaxBlurRadius * REBLUR_FIREFLY_SUPPRESSOR_RADIUS_SCALE;
         specAntifireflyFactor /= 1.0 + specAntifireflyFactor;
@@ -826,7 +826,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         #if( NRD_MODE != NRD_MODE_OCCLUSION && NRD_MODE != NRD_MODE_DO )
         {
             float specLumaResult = GetLuma( specResult );
-            float specLumaClamped = min( specLumaResult, GetLuma( specHistory ) * specMaxRelativeIntensity );
+            float specLumaClamped = min( specLumaResult, GetLuma( specHistory ) * specFireflySuppressorMultiplier );
             specLumaClamped = lerp( specLumaResult, specLumaClamped, specAntifireflyFactor );
 
             #if( NRD_MODE == NRD_MODE_SH )
@@ -835,7 +835,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
             specResult = ChangeLuma( specResult, specLumaClamped );
 
             // This is required for "hit distance weight" to work
-            float specHitDistFireflySuppressorMultiplier = GetFireflySuppressorMultiplier( specAccumSpeed );
+            float specHitDistFireflySuppressorMultiplier = GetHitDistFireflySuppressorMultiplier( specAccumSpeed );
             specResult.w = lerp( specResult.w, min( specResult.w, specHistory.w * specHitDistFireflySuppressorMultiplier ), specAntifireflyFactor );
         }
         #endif
@@ -857,7 +857,11 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
 
             // Firefly suppressor ( fixes heavy crawling under camera rotation: test 95, 120 )
             #if( NRD_MODE != NRD_MODE_OCCLUSION && NRD_MODE != NRD_MODE_DO )
-                float specFastClamped = min( specFastResult, GetLuma( specHistory ) * specMaxRelativeIntensity * REBLUR_FIREFLY_SUPPRESSOR_FAST_RELATIVE_INTENSITY );
+                // IMPORTANT: match the main history's incoming-sample threshold using the actual EMA weights
+                float currentLimit = GetLuma( specHistory ) * ( 1.0 + ( specFireflySuppressorMultiplier - 1.0 ) / specNonLinearAccumSpeed );
+                float fastLimit = lerp( specFastHistory, currentLimit, specFastNonLinearAccumSpeed );
+                float specFastClamped = min( specFastResult, fastLimit );
+
                 specFastResult = lerp( specFastResult, specFastClamped, specAntifireflyFactor );
             #endif
 
@@ -957,14 +961,15 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         #endif
 
         // Firefly suppressor
+        float diffFireflySuppressorMultiplier = GetFireflySuppressorMultiplier( diffAccumSpeed );
+
+        float diffAntifireflyFactor = diffAccumSpeed * gMaxBlurRadius * REBLUR_FIREFLY_SUPPRESSOR_RADIUS_SCALE;
+        diffAntifireflyFactor /= 1.0 + diffAntifireflyFactor;
+
         #if( NRD_MODE != NRD_MODE_OCCLUSION && NRD_MODE != NRD_MODE_DO )
-            float diffMaxRelativeIntensity = gFireflySuppressorMinRelativeScale + REBLUR_FIREFLY_SUPPRESSOR_MAX_RELATIVE_INTENSITY / ( diffAccumSpeed + 1.0 );
-
-            float diffAntifireflyFactor = diffAccumSpeed * gMaxBlurRadius * REBLUR_FIREFLY_SUPPRESSOR_RADIUS_SCALE;
-            diffAntifireflyFactor /= 1.0 + diffAntifireflyFactor;
-
+        {
             float diffLumaResult = GetLuma( diffResult );
-            float diffLumaClamped = min( diffLumaResult, GetLuma( diffHistory ) * diffMaxRelativeIntensity );
+            float diffLumaClamped = min( diffLumaResult, GetLuma( diffHistory ) * diffFireflySuppressorMultiplier );
             diffLumaClamped = lerp( diffLumaResult, diffLumaClamped, diffAntifireflyFactor );
 
             #if( NRD_MODE == NRD_MODE_SH )
@@ -973,8 +978,9 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
             diffResult = ChangeLuma( diffResult, diffLumaClamped );
 
             // This is required for "hit distance weight" to work
-            float diffHitDistFireflySuppressorMultiplier = GetFireflySuppressorMultiplier( diffAccumSpeed );
+            float diffHitDistFireflySuppressorMultiplier = GetHitDistFireflySuppressorMultiplier( diffAccumSpeed );
             diffResult.w = lerp( diffResult.w, min( diffResult.w, diffHistory.w * diffHitDistFireflySuppressorMultiplier ), diffAntifireflyFactor );
+        }
         #endif
 
         // Output
@@ -992,9 +998,13 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
 
             float diffFastResult = lerp( diffFastHistory, GetLuma( diff ), diffFastNonLinearAccumSpeed );
 
+            // Firefly suppressor ( fixes heavy crawling under camera rotation, test 99 )
             #if( NRD_MODE != NRD_MODE_OCCLUSION && NRD_MODE != NRD_MODE_DO )
-                // Firefly suppressor ( fixes heavy crawling under camera rotation, test 99 )
-                float diffFastClamped = min( diffFastResult, GetLuma( diffHistory ) * diffMaxRelativeIntensity * REBLUR_FIREFLY_SUPPRESSOR_FAST_RELATIVE_INTENSITY );
+                // IMPORTANT: match the main history's incoming-sample threshold using the actual EMA weights
+                float currentLimit = GetLuma( diffHistory ) * ( 1.0 + ( diffFireflySuppressorMultiplier - 1.0 ) / diffNonLinearAccumSpeed );
+                float fastLimit = lerp( diffFastHistory, currentLimit, diffFastNonLinearAccumSpeed );
+                float diffFastClamped = min( diffFastResult, fastLimit );
+
                 diffFastResult = lerp( diffFastResult, diffFastClamped, diffAntifireflyFactor );
             #endif
 
