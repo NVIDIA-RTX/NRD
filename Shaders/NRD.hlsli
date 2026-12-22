@@ -653,7 +653,6 @@ float _NRD_SG_InnerProduct( NRD_SG a, NRD_SG b )
 
     // "( 1 - exp(-2d ) ) / d" tends to "2", use its series to avoid cancellation near zero
     float integralFactor;
-    [flatten]
     if( d < 0.001 )
         integralFactor = 2.0 - 2.0 * d + ( 4.0 / 3.0 ) * d * d;
     else
