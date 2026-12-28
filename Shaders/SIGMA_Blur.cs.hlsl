@@ -266,7 +266,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
 
         // Apply "mirror" to not waste taps going outside of the screen
         float2 mirrorUv = MirrorUv( uv );
-        float w = any( uv != mirrorUv ) ? 1.0 : GetGaussianWeight( offset.z );
+        float w = any( uv != saturate( uv ) ) ? 1.0 : GetGaussianWeight( offset.z );
 
         // "uv" to "pos"
         int2 pos = int2( mirrorUv * gRectSize );
