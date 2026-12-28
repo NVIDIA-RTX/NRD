@@ -96,7 +96,7 @@ void nrd::InstanceImpl::Add_RelaxDiffuse(DenoiserData& denoiserData) {
             PushInput(isAfterReconstruction ? AsUint(Transient::DIFF_ILLUM_PING) : AsUint(ResourceType::IN_DIFF_RADIANCE_HITDIST));
 
             // Outputs
-            PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+            PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
 
             // Shaders
             AddDispatch(RELAX_PrePass, commonDefines);
@@ -119,7 +119,7 @@ void nrd::InstanceImpl::Add_RelaxDiffuse(DenoiserData& denoiserData) {
             PushInput(AsUint(Permanent::VIEWZ_PREV));
             PushInput(AsUint(Permanent::HISTORY_LENGTH_PREV));
             PushInput(AsUint(Permanent::MATERIAL_ID_PREV));
-            PushInput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+            PushInput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
             PushInput(AsUint(Permanent::DIFF_ILLUM_RESPONSIVE_PREV));
             PushInput(AsUint(Permanent::DIFF_ILLUM_PREV));
             PushInput(hasConfidenceInputs ? AsUint(ResourceType::IN_DIFF_CONFIDENCE) : RELAX_DUMMY);
@@ -156,7 +156,7 @@ void nrd::InstanceImpl::Add_RelaxDiffuse(DenoiserData& denoiserData) {
         PushInput(AsUint(Transient::TILES));
         PushInput(AsUint(ResourceType::IN_VIEWZ));
         PushInput(AsUint(Transient::HISTORY_LENGTH));
-        PushInput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+        PushInput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
         PushInput(AsUint(Transient::DIFF_ILLUM_PING));
         PushInput(AsUint(Transient::DIFF_ILLUM_PONG));
 
@@ -175,7 +175,7 @@ void nrd::InstanceImpl::Add_RelaxDiffuse(DenoiserData& denoiserData) {
         PushInput(AsUint(Permanent::DIFF_ILLUM_PREV));
 
         // Outputs
-        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
 
         // Shaders
         AddDispatch(RELAX_Copy, commonDefines);
@@ -187,7 +187,7 @@ void nrd::InstanceImpl::Add_RelaxDiffuse(DenoiserData& denoiserData) {
         PushInput(AsUint(Transient::TILES));
         PushInput(AsUint(ResourceType::IN_NORMAL_ROUGHNESS));
         PushInput(AsUint(ResourceType::IN_VIEWZ));
-        PushInput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+        PushInput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
 
         // Outputs
         PushOutput(AsUint(Permanent::DIFF_ILLUM_PREV));
@@ -225,7 +225,7 @@ void nrd::InstanceImpl::Add_RelaxDiffuse(DenoiserData& denoiserData) {
 
                 // Outputs
                 if (isLast)
-                    PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+                    PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
                 else
                     PushOutput(isEven ? AsUint(Transient::DIFF_ILLUM_PING) : AsUint(Transient::DIFF_ILLUM_PONG));
 
@@ -252,7 +252,7 @@ void nrd::InstanceImpl::Add_RelaxDiffuse(DenoiserData& denoiserData) {
         PushInput(AsUint(ResourceType::IN_DIFF_RADIANCE_HITDIST));
 
         // Outputs
-        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
 
         // Shaders
         AddDispatch(RELAX_SplitScreen, commonDefines);

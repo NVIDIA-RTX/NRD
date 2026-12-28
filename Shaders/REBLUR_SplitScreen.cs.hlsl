@@ -34,6 +34,9 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         checkerboardPos.x = pixelPos.x >> ( gDiffCheckerboard != 2 ? 1 : 0 );
 
         REBLUR_TYPE diff = NRD_SURFACE( gIn_Diff, checkerboardPos );
+        #if( NRD_MODE == NRD_MODE_RADIANCE || NRD_MODE == NRD_MODE_SH )
+            diff.w = 0.0; // history length
+        #endif
         NRD_SURFACE( gOut_Diff, pixelPos ) = diff * float( IsInDenoisingRange( viewZ ) );
 
         #if( NRD_MODE == NRD_MODE_SH )
@@ -46,6 +49,9 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         checkerboardPos.x = pixelPos.x >> ( gSpecCheckerboard != 2 ? 1 : 0 );
 
         REBLUR_TYPE spec = NRD_SURFACE( gIn_Spec, checkerboardPos );
+        #if( NRD_MODE == NRD_MODE_RADIANCE || NRD_MODE == NRD_MODE_SH )
+            spec.w = 0.0; // history length
+        #endif
         NRD_SURFACE( gOut_Spec, pixelPos ) = spec * float( IsInDenoisingRange( viewZ ) );
 
         #if( NRD_MODE == NRD_MODE_SH )

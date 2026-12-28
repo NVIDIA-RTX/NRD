@@ -70,8 +70,8 @@ const char* g_NrdResourceTypeNames[] = {
     "IN_TRANSLUCENCY",
     "IN_SIGNAL",
 
-    "OUT_DIFF_RADIANCE_HITDIST",
-    "OUT_SPEC_RADIANCE_HITDIST",
+    "OUT_DIFF_RADIANCE",
+    "OUT_SPEC_RADIANCE",
     "OUT_DIFF_SH0",
     "OUT_DIFF_SH1",
     "OUT_SPEC_SH0",

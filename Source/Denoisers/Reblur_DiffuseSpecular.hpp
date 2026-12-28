@@ -9,9 +9,9 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
 */
 
 #define DENOISER_NAME REBLUR_DiffuseSpecular
-#define DIFF_TEMP1    AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST)
+#define DIFF_TEMP1    AsUint(ResourceType::OUT_DIFF_RADIANCE)
 #define DIFF_TEMP2    AsUint(Transient::DIFF_TMP2)
-#define SPEC_TEMP1    AsUint(ResourceType::OUT_SPEC_RADIANCE_HITDIST)
+#define SPEC_TEMP1    AsUint(ResourceType::OUT_SPEC_RADIANCE)
 #define SPEC_TEMP2    AsUint(Transient::SPEC_TMP2)
 
 void nrd::InstanceImpl::Add_ReblurDiffuseSpecular(DenoiserData& denoiserData) {
@@ -238,8 +238,8 @@ void nrd::InstanceImpl::Add_ReblurDiffuseSpecular(DenoiserData& denoiserData) {
 
             if (!isTemporalStabilization) {
                 PushOutput(AsUint(Permanent::PREV_INTERNAL_DATA));
-                PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
-                PushOutput(AsUint(ResourceType::OUT_SPEC_RADIANCE_HITDIST));
+                PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
+                PushOutput(AsUint(ResourceType::OUT_SPEC_RADIANCE));
             }
 
             // Shaders
@@ -269,8 +269,8 @@ void nrd::InstanceImpl::Add_ReblurDiffuseSpecular(DenoiserData& denoiserData) {
         // Outputs
         PushOutput(AsUint(ResourceType::IN_MV));
         PushOutput(AsUint(Permanent::PREV_INTERNAL_DATA));
-        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
-        PushOutput(AsUint(ResourceType::OUT_SPEC_RADIANCE_HITDIST));
+        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
+        PushOutput(AsUint(ResourceType::OUT_SPEC_RADIANCE));
         PushOutput(AsUint(Permanent::DIFF_HISTORY_STABILIZED_PONG), AsUint(Permanent::DIFF_HISTORY_STABILIZED_PING));
         PushOutput(AsUint(Permanent::SPEC_HISTORY_STABILIZED_PONG), AsUint(Permanent::SPEC_HISTORY_STABILIZED_PING));
 
@@ -286,8 +286,8 @@ void nrd::InstanceImpl::Add_ReblurDiffuseSpecular(DenoiserData& denoiserData) {
         PushInput(AsUint(ResourceType::IN_SPEC_RADIANCE_HITDIST));
 
         // Outputs
-        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
-        PushOutput(AsUint(ResourceType::OUT_SPEC_RADIANCE_HITDIST));
+        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
+        PushOutput(AsUint(ResourceType::OUT_SPEC_RADIANCE));
 
         // Shaders
         AddDispatch(REBLUR_SplitScreen, commonDefines);

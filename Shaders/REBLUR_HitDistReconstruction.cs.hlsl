@@ -35,7 +35,7 @@ void Preload( uint2 sharedPos, int2 globalPos )
         hitDist.x = ExtractHitDist( NRD_SURFACE( gIn_Diff, globalPos ) );
 
         #if( REBLUR_USE_DECOMPRESSED_HIT_DIST_IN_RECONSTRUCTION == 1 )
-            hitDist.x = REBLUR_DecompressHitDist( hitDist.x, viewZ, gHitDistSettings.xyz, 1.0 );
+            hitDist.x = REBLUR_GetHitDist( hitDist.x, viewZ, gHitDistSettings.xyz, 1.0, ( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO ) );
         #endif
     #endif
 
@@ -43,7 +43,7 @@ void Preload( uint2 sharedPos, int2 globalPos )
         hitDist.y = ExtractHitDist( NRD_SURFACE( gIn_Spec, globalPos ) );
 
         #if( REBLUR_USE_DECOMPRESSED_HIT_DIST_IN_RECONSTRUCTION == 1 )
-            hitDist.y = REBLUR_DecompressHitDist( hitDist.y, viewZ, gHitDistSettings.xyz, normalAndRoughness.w );
+            hitDist.y = REBLUR_GetHitDist( hitDist.y, viewZ, gHitDistSettings.xyz, normalAndRoughness.w, ( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO ) );
         #endif
     #endif
 
@@ -140,10 +140,10 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
     // Normalize weighted sum
     center.xy /= max( sum, NRD_EPS ); // IMPORTANT: if all conditions are met, "sum" can't be 0
 
-    // Return to compressed hit distances
+    // Return to normalized hit distances
     #if( REBLUR_USE_DECOMPRESSED_HIT_DIST_IN_RECONSTRUCTION == 1 )
-        center.x = REBLUR_FrontEnd_CompressHitDist( center.x, center.z, gHitDistSettings.xyz, 1.0 );
-        center.y = REBLUR_FrontEnd_CompressHitDist( center.y, center.z, gHitDistSettings.xyz, roughness );
+        center.x = REBLUR_FrontEnd_GetNormHitDist( center.x, center.z, gHitDistSettings.xyz, 1.0, ( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO ) );
+        center.y = REBLUR_FrontEnd_GetNormHitDist( center.y, center.z, gHitDistSettings.xyz, roughness, ( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO ) );
     #endif
 
     // Output

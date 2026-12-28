@@ -352,15 +352,15 @@ A single NRD instance can now include any combination of denoisers, including re
   - added `CommonSettings::outputRectOrigin`, enabled by `NRD_SUPPORTS_VIEWPORT_OFFSET`. It is applied to all `OUT_` resources and resources from `PERMANENT_POOL` on both reads and writes, including previous-frame history. Changing it assumes `AccumulationMode::CLEAR_AND_RESTART`
   - added `CommonSettings::motionVectorBias` for post-scale unpacking and de-jittering of `IN_MV`
   - clarified `GetMaxAccumulatedFrameNum` usage: pass low pass filtered FPS to keep the accumulation duration stable
-  - renamed `NRD_SG::normHitDist` to `NRD_SG::special` since it may contain compressed hit distance or history length
+  - renamed `ResourceType::OUT_DIFF_RADIANCE_HITDIST` to `OUT_DIFF_RADIANCE` and `ResourceType::OUT_SPEC_RADIANCE_HITDIST` to `OUT_SPEC_RADIANCE`
+  - removed `NRD_SG::normHitDist`, history length is available through the optional last `out float historyLength` argument of `REBLUR_BackEnd_UnpackSh` and `RELAX_BackEnd_UnpackSh`
 - *REBLUR*:
-  - added `REBLUR_BackEnd_UnpackOcclusion` to saturate final scalar AO / SO values
-  - renamed `REBLUR_BackEnd_UnpackRadianceAndNormHitDist` to `REBLUR_BackEnd_UnpackRadiance` to match *RELAX*
-  - renamed `REBLUR_FrontEnd_GetNormHitDist` to `REBLUR_FrontEnd_CompressHitDist` (no changes in `ReblurHitDistanceParameters`) and `REBLUR_GetHitDist` to `REBLUR_DecompressHitDist`
-  - renamed `REBLUR_FrontEnd_PackRadianceAndNormHitDist` to `REBLUR_FrontEnd_PackRadianceAndCompressedHitDist`
-  - replaced hit distance normalization with compression
-  - OCCLUSION variants now require floating-point input and output textures (*R16f+* for scalar hit distances, *RGBA16f+* for directional data)
-  - outputs retain compressed hit distances; use `REBLUR_BackEnd_UnpackOcclusion` when converting them to AO / SO, after SG resolve for directional occlusion
+  - renamed `REBLUR_BackEnd_UnpackRadianceAndNormHitDist` to `REBLUR_BackEnd_UnpackRadiance`
+  - added a last `bool occlusion` argument to `REBLUR_FrontEnd_GetNormHitDist` and `REBLUR_GetHitDist`:
+    - pass `true` for scalar and directional OCCLUSION variants
+    - pass `false` for radiance and SH variants
+  - removed `ReblurSettings::returnHistoryLengthInsteadOfOcclusion` since non-occlusion denoisers unconditionally produce history length to match *RELAX*
+  - non-occlusion denoisers use compressed hit distance: replace custom `saturate` calls with `REBLUR_ClampNormHitDist`
   - Validation: added projection matrix jittering detection to the "jitter" nano viewport
 - *REBLUR/RELAX*:
   - Validation: added likely `IN_MV` jittering detection to the "MV" viewport

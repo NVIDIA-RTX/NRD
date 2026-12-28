@@ -51,7 +51,7 @@ NRD is easy to use:
   - on each frame call `NewFrame`, `SetCommonSettings`, `SetDenoiserSettings` and `Denoise`
 - SHADER code - use [NRD.hlsli](https://github.com/NVIDIA-RTX/NRD/blob/master/Shaders/NRD.hlsli)
   - use `NRD_FrontEnd_Spec*` and `NRD_FrontEnd_TrimHitDistance` helpers in your path tracer (see [example](#integration))
-  - use `[RELAX/REBLUR/SIGMA]_FrontEnd_Pack*` and `REBLUR_FrontEnd_CompressHitDist` functions in the shader code to pack data for [noisy inputs](#noisy-inputs)
+  - use `[RELAX/REBLUR/SIGMA]_FrontEnd_Pack*` and `REBLUR_FrontEnd_GetNormHitDist` functions in the shader code to pack data for [noisy inputs](#noisy-inputs)
     - use `NRD_MaterialFactors` to convert noisy irradiance into radiance before "packing" data (remove materials)
   - use `[RELAX/REBLUR/SIGMA]_BackEnd_Unpack*` functions from `NRD.hlsli` to unpack data from outputs
     - for "SH" denoisers apply SG/SH resolve and re-jittering (see [Interaction with upscalers](#interaction-with-upscaling-dlssfsrxesstaau))
@@ -330,10 +330,10 @@ for (int path = 0; path < pathNum; path++)
             ray1 = ray;
     }
 
-    // Compress hit distances for REBLUR
-    float compressedHitDist = accumulatedHitDist;
+    // Normalize hit distances for REBLUR
+    float normHitDist = accumulatedHitDist;
     if (REBLUR)
-        compressedHitDist = REBLUR_FrontEnd_CompressHitDist(accumulatedHitDist, primaryHit.viewZ, gHitDistSettings, isDiffusePath ? 1.0 : primaryHit.roughness);
+        normHitDist = REBLUR_FrontEnd_GetNormHitDist(accumulatedHitDist, primaryHit.viewZ, gHitDistSettings, isDiffusePath ? 1.0 : primaryHit.roughness, OCCLUSION);
 
     // Accumulate diffuse and specular separately for denoising
     if (isDiffusePath)
@@ -341,7 +341,7 @@ for (int path = 0; path < pathNum; path++)
         diffPathNum++;
 
         out.diffRadiance += Lsum;
-        out.diffHitDist += compressedHitDist;
+        out.diffHitDist += normHitDist;
 
         if (SH)
             out.diffDirection += ray1;
@@ -351,9 +351,9 @@ for (int path = 0; path < pathNum; path++)
         out.specRadiance += Lsum;
 
         if (!OCCLUSION)
-            NRD_FrontEnd_SpecHitDistAveraging_Add(out.specHitDist, compressedHitDist);
+            NRD_FrontEnd_SpecHitDistAveraging_Add(out.specHitDist, normHitDist);
         else
-          out.specHitDist += compressedHitDist;
+          out.specHitDist += normHitDist;
 
         if (SH)
             out.specDirection += ray1;
@@ -415,8 +415,8 @@ else
     }
     else
     {
-        outDiff = REBLUR_FrontEnd_PackRadianceAndCompressedHitDist( out.diffRadiance, out.diffHitDist, USE_SANITIZATION );
-        outSpec = REBLUR_FrontEnd_PackRadianceAndCompressedHitDist( out.specRadiance, out.specHitDist, USE_SANITIZATION );
+        outDiff = REBLUR_FrontEnd_PackRadianceAndNormHitDist( out.diffRadiance, out.diffHitDist, USE_SANITIZATION );
+        outSpec = REBLUR_FrontEnd_PackRadianceAndNormHitDist( out.specRadiance, out.specHitDist, USE_SANITIZATION );
     }
 }
 ```
@@ -519,7 +519,7 @@ Hit distance (*REBLUR* and *RELAX*):
   - *NRD sample* uses more complex approach for accumulating `hitT` along the path, which takes into account energy dissipation due to lobe spread and curvature at the current hit
 - probabilistic split for 2nd+ bounces is absolutely acceptable
 - in case of many paths per pixel `hitT` for specular must be "averaged" by `NRD.hlsli/NRD_FrontEnd_SpecHitDistAveraging_*` functions
-- for *REBLUR* hit distance must be compressed using `NRD.hlsli/REBLUR_FrontEnd_CompressHitDist`
+- for *REBLUR* hit distance must be normalized using `NRD.hlsli/REBLUR_FrontEnd_GetNormHitDist`
 - when using advanced sampling techniques (like *RIS*, *MIS*, *RESTIR*) `hitT` of a chosen sample cannot be simply passed to *NRD*, because these methods often pick a single ray (e.g., to a specific light source) to represent multiple potential reflections. This `hitT` must be probabilistically "filtered" (accepted or rejected) "through the lens" of the actual BRDF lobes. It may be done using *BRDF terms* and *PDF*. If such `hitT` is rejected, *in-lobe* hit distance must be used as the fallback
 - always ignore `0 hitT` produced by *RESTIR* in disocclusions
 
@@ -574,8 +574,8 @@ where:
 - Viewport 7 - amount of virtual history
 - Viewport 8 - number of accumulated frames for diffuse signal (checkerboarded *red* = `history reset`)
 - Viewport 11 - number of accumulated frames for specular signal (checkerboarded *red* = `history reset`)
-- Viewport 12 - input compressed `hitT` for diffuse signal
-- Viewport 15 - input compressed `hitT` for specular signal
+- Viewport 12 - input normalized `hitT` for diffuse signal
+- Viewport 15 - input normalized `hitT` for specular signal
 
 ## MATERIAL DEMODULATION
 
@@ -718,12 +718,12 @@ Using [*NRD Integration*](https://github.com/NVIDIA-RTX/NRD/blob/master/Integrat
 float4 diff = gIn_Diff[ pixelPos ];
 float4 diff1 = gIn_DiffSh[ pixelPos ];
 
-NRD_SG diffSg = REBLUR_BackEnd_UnpackSh( diff, diff1 );
+NRD_SG diffSg = REBLUR_BackEnd_UnpackSh( diff, diff1.xyz, diff.w );
 
 float4 spec = gIn_Spec[ pixelPos ];
 float4 spec1 = gIn_SpecSh[ pixelPos ];
 
-NRD_SG specSg = REBLUR_BackEnd_UnpackSh( spec, spec1 );
+NRD_SG specSg = REBLUR_BackEnd_UnpackSh( spec, spec1.xyz, spec.w );
 
 // Regain macro-details
 diff.xyz = NRD_SG_ResolveDiffuse( diffSg, N ); // or NRD_SH_ResolveDiffuse( diffSg, N )
@@ -754,16 +754,6 @@ NRD_MaterialFactors( N, V, albedo, Rf0, roughness, diffFactor, specFactor );
     // Unresolved color matching the non-SH version of the denoiser
     diff.xyz = NRD_SG_ExtractColor( diffSg );
     spec.xyz = NRD_SG_ExtractColor( specSg );
-
-    // Misc data
-    //    history length  - "returnHistoryLengthInsteadOfOcclusion = true"
-    //    compressed hit distance - "returnHistoryLengthInsteadOfOcclusion = false" ( REBLUR only )
-    diff.w = diffSg.special;
-    spec.w = specSg.special;
-
-    // For AO / SO instead, when history length output is disabled:
-    // diff.w = REBLUR_BackEnd_UnpackOcclusion( diffSg.special );
-    // spec.w = REBLUR_BackEnd_UnpackOcclusion( specSg.special );
 #endif
 ```
 
@@ -939,7 +929,7 @@ maxAccumulatedFrameNum > maxFastAccumulatedFrameNum > historyFixFrameNum
 
 **[REBLUR]** If more performance is needed, consider using `REBLUR_PERFORMANCE_MODE = ON`.
 
-**[REBLUR]** Compress hit distances using `REBLUR_FrontEnd_CompressHitDist` and the configured `HitDistanceParameters`, passing `isDiffuse ? 1.0 : roughness` as the roughness argument; the compressed range is currently [0; 2]. In case of "OCCLUSION" denoiser variants, saturate the final occlusion value using `REBLUR_BackEnd_UnpackOcclusion` before using it as ambient or specular occlusion (AO / SO).
+**[REBLUR]** Normalize hit distances using `REBLUR_FrontEnd_GetNormHitDist` and the configured `ReblurHitDistanceParameters`, passing `isDiffuse ? 1.0 : roughness` as the roughness argument. Pass `occlusion = true` for OCCLUSION variants to use linear normalization clamped to [0; 1], representing AO / SO. Pass `occlusion = false` for radiance and SH variants to use nonlinear normalization to [0; 2]. Use the same `occlusion` value when calling `REBLUR_GetHitDist` to scale normalized distances back to units. Radiance and SH outputs contain history length in frames, available in `.w` or through the optional last `out float historyLength` argument of `REBLUR_BackEnd_UnpackSh` and `RELAX_BackEnd_UnpackSh`.
 
 **[REBLUR/RELAX]** Antilag parameters need to be carefully tuned. Initial integration should be done with disabled antilag.
 

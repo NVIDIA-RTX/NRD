@@ -178,7 +178,9 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         diff = ChangeLuma( diff, diffLumaStabilized );
 
         // Output
-        diff.w = gReturnHistoryLengthInsteadOfOcclusion != 0 ? data1.x : diff.w;
+        #if( NRD_MODE != NRD_MODE_DO )
+            diff.w = data1.x;
+        #endif
 
         NRD_SURFACE( gOut_Diff, pixelPos ) = diff;
         NRD_SURFACE( gOut_DiffLumaStabilized, pixelPos ) = diffLumaStabilized;
@@ -305,7 +307,9 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         spec = ChangeLuma( spec, specLumaStabilized );
 
         // Output
-        spec.w = gReturnHistoryLengthInsteadOfOcclusion != 0 ? data1.y : spec.w;
+        #if( NRD_MODE != NRD_MODE_DO )
+            spec.w = data1.y;
+        #endif
 
         NRD_SURFACE( gOut_Spec, pixelPos ) = spec;
         NRD_SURFACE( gOut_SpecLumaStabilized, pixelPos ) = specLumaStabilized;

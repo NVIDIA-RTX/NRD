@@ -9,7 +9,7 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
 */
 
 #define DENOISER_NAME REBLUR_Diffuse
-#define DIFF_TEMP1    AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST)
+#define DIFF_TEMP1    AsUint(ResourceType::OUT_DIFF_RADIANCE)
 #define DIFF_TEMP2    AsUint(Transient::DIFF_TMP2)
 
 void nrd::InstanceImpl::Add_ReblurDiffuse(DenoiserData& denoiserData) {
@@ -195,7 +195,7 @@ void nrd::InstanceImpl::Add_ReblurDiffuse(DenoiserData& denoiserData) {
 
             if (!isTemporalStabilization) {
                 PushOutput(AsUint(Permanent::PREV_INTERNAL_DATA));
-                PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+                PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
             }
 
             // Shaders
@@ -222,7 +222,7 @@ void nrd::InstanceImpl::Add_ReblurDiffuse(DenoiserData& denoiserData) {
         // Outputs
         PushOutput(AsUint(ResourceType::IN_MV));
         PushOutput(AsUint(Permanent::PREV_INTERNAL_DATA));
-        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
         PushOutput(AsUint(Permanent::DIFF_HISTORY_STABILIZED_PONG), AsUint(Permanent::DIFF_HISTORY_STABILIZED_PING));
 
         // Shaders
@@ -236,7 +236,7 @@ void nrd::InstanceImpl::Add_ReblurDiffuse(DenoiserData& denoiserData) {
         PushInput(AsUint(ResourceType::IN_DIFF_RADIANCE_HITDIST));
 
         // Outputs
-        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE_HITDIST));
+        PushOutput(AsUint(ResourceType::OUT_DIFF_RADIANCE));
 
         // Shaders
         AddDispatch(REBLUR_SplitScreen, commonDefines);

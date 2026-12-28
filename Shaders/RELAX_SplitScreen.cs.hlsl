@@ -34,6 +34,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         checkerboardPos.x = pixelPos.x >> ( gDiffCheckerboard != 2 ? 1 : 0 );
 
         float4 diff = NRD_SURFACE( gIn_Diff, checkerboardPos );
+        diff.w = 0.0;
         #if( NRD_MODE == NRD_MODE_SH )
             diff.xyz = _NRD_LinearToYCoCg( diff.xyz ); // TODO: RELAX uses RGB for SH instead of SG_Create (see NRD.hlsli)
         #endif
@@ -49,6 +50,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         checkerboardPos.x = pixelPos.x >> ( gSpecCheckerboard != 2 ? 1 : 0 );
 
         float4 spec = NRD_SURFACE( gIn_Spec, checkerboardPos );
+        spec.w = 0.0;
         #if( NRD_MODE == NRD_MODE_SH )
             spec.xyz = _NRD_LinearToYCoCg( spec.xyz ); // TODO: RELAX uses RGB for SH instead of SG_Create (see NRD.hlsli)
         #endif

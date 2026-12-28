@@ -69,18 +69,18 @@ namespace nrd
         //=============================================================================================================================
 
         // Radiance and hit distance (RGBA16f+)
-        //      REBLUR: use "REBLUR_FrontEnd_PackRadianceAndCompressedHitDist" for encoding
+        //      REBLUR: use "REBLUR_FrontEnd_PackRadianceAndNormHitDist" for encoding
         //      RELAX: use "RELAX_FrontEnd_PackRadianceAndHitDist" for encoding
         IN_DIFF_RADIANCE_HITDIST,
         IN_SPEC_RADIANCE_HITDIST,
 
-        // Compressed hit distance (R16f+)
-        //      REBLUR: use "REBLUR_FrontEnd_CompressHitDist" for encoding
+        // Normalized hit distance (R8+)
+        //      REBLUR: use "REBLUR_FrontEnd_GetNormHitDist" with "occlusion = true" for encoding
         IN_DIFF_HITDIST,
         IN_SPEC_HITDIST,
 
-        // Signed directional coefficients and compressed hit distance (RGBA16f+)
-        //      REBLUR: use "REBLUR_FrontEnd_PackDirectionalOcclusion" for encoding
+        // Signed directional coefficients and normalized hit distance (RGBA8_SNORM+)
+        //      REBLUR: use "REBLUR_FrontEnd_PackDirectionalOcclusion" for encoding after normalization with "occlusion = true"
         IN_DIFF_DIRECTION_HITDIST,
 
         // SH data (2x RGBA16f+)
@@ -106,34 +106,28 @@ namespace nrd
 
         // IMPORTANT: Most of denoisers do not write into output pixels outside of "CommonSettings::denoisingRange"!
 
-        // Radiance and compressed hit distance or history length
+        // Radiance
         //      REBLUR: use "REBLUR_BackEnd_UnpackRadiance" for decoding (R11G11B10f+)
-        //          .w = compressed hit distance (default) or history length in frames if "ReblurSettings::returnHistoryLengthInsteadOfOcclusion = true"
-        //          Use "REBLUR_BackEnd_UnpackOcclusion" on the compressed distance for AO / SO in [0; 1]
         //      RELAX: use "RELAX_BackEnd_UnpackRadiance" for decoding (R11G11B10f+)
-        //          .w = diffuse history length in frames
-        OUT_DIFF_RADIANCE_HITDIST,
-        OUT_SPEC_RADIANCE_HITDIST,
+        //      (Optional) If ".w" is available it contains history length in frames
+        OUT_DIFF_RADIANCE,
+        OUT_SPEC_RADIANCE,
 
         // SH data
         //      REBLUR: use "REBLUR_BackEnd_UnpackSh" for decoding (2x RGBA16f+)
-        //          .special = compressed hit distance (default) or history length in frames if "ReblurSettings::returnHistoryLengthInsteadOfOcclusion = true"
-        //          Use "REBLUR_BackEnd_UnpackOcclusion" on the compressed distance for AO / SO in [0; 1]
         //      RELAX: use "RELAX_BackEnd_UnpackSh" for decoding (2x RGBA16f+)
-        //          .special = diffuse history length in frames
+        //      (Optional) May return history length in frames via optional "historyLength" output
         OUT_DIFF_SH0,
         OUT_DIFF_SH1,
         OUT_SPEC_SH0,
         OUT_SPEC_SH1,
 
-        // Compressed hit distance (R16f+)
-        //      REBLUR: use "REBLUR_BackEnd_UnpackOcclusion" for AO / SO in [0; 1]
+        // Normalized hit distance (R8+)
         OUT_DIFF_HITDIST,
         OUT_SPEC_HITDIST,
 
-        // Signed directional coefficients and compressed hit distance (RGBA16f+)
+        // Signed directional coefficients and normalized hit distance (RGBA8_SNORM+)
         //      REBLUR: use "REBLUR_BackEnd_UnpackDirectionalOcclusion" for decoding
-        //      Resolve the SG, then use "REBLUR_BackEnd_UnpackOcclusion" on the resolved scalar for [0; 1] occlusion
         OUT_DIFF_DIRECTION_HITDIST,
 
         // Shadow and optional transcluceny (R8+ or RGBA8+)
@@ -176,7 +170,7 @@ namespace nrd
         //=============================================================================================================================
 
         // INPUTS - IN_DIFF_RADIANCE_HITDIST (IN_DIFF_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
-        // OUTPUTS - OUT_DIFF_RADIANCE_HITDIST
+        // OUTPUTS - OUT_DIFF_RADIANCE
         REBLUR_DIFFUSE,
 
         // INPUTS - IN_DIFF_HITDIST (IN_DIFF_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
@@ -188,7 +182,7 @@ namespace nrd
         REBLUR_DIFFUSE_SH,
 
         // INPUTS - IN_SPEC_RADIANCE_HITDIST (IN_SPEC_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
-        // OUTPUTS - OUT_SPEC_RADIANCE_HITDIST
+        // OUTPUTS - OUT_SPEC_RADIANCE
         REBLUR_SPECULAR,
 
         // INPUTS - IN_SPEC_HITDIST (IN_SPEC_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
@@ -200,7 +194,7 @@ namespace nrd
         REBLUR_SPECULAR_SH,
 
         // INPUTS - IN_DIFF_RADIANCE_HITDIST, IN_SPEC_RADIANCE_HITDIST (IN_DIFF_CONFIDENCE, IN_SPEC_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
-        // OUTPUTS - OUT_DIFF_RADIANCE_HITDIST, OUT_SPEC_RADIANCE_HITDIST
+        // OUTPUTS - OUT_DIFF_RADIANCE, OUT_SPEC_RADIANCE
         REBLUR_DIFFUSE_SPECULAR,
 
         // INPUTS - IN_DIFF_HITDIST, IN_SPEC_HITDIST (IN_DIFF_CONFIDENCE, IN_SPEC_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
@@ -220,7 +214,7 @@ namespace nrd
         //=============================================================================================================================
 
         // INPUTS - IN_DIFF_RADIANCE_HITDIST (IN_DIFF_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
-        // OUTPUTS - OUT_DIFF_RADIANCE_HITDIST
+        // OUTPUTS - OUT_DIFF_RADIANCE
         RELAX_DIFFUSE,
 
         // INPUTS - IN_DIFF_SH0, IN_DIFF_SH1 (IN_DIFF_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
@@ -228,7 +222,7 @@ namespace nrd
         RELAX_DIFFUSE_SH,
 
         // INPUTS - IN_SPEC_RADIANCE_HITDIST (IN_SPEC_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
-        // OUTPUTS - OUT_SPEC_RADIANCE_HITDIST
+        // OUTPUTS - OUT_SPEC_RADIANCE
         RELAX_SPECULAR,
 
         // INPUTS - IN_SPEC_SH0, IN_SPEC_SH1 (IN_SPEC_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
@@ -236,7 +230,7 @@ namespace nrd
         RELAX_SPECULAR_SH,
 
         // INPUTS - IN_DIFF_RADIANCE_HITDIST, IN_SPEC_RADIANCE_HITDIST (IN_DIFF_CONFIDENCE, IN_SPEC_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)
-        // OUTPUTS - OUT_DIFF_RADIANCE_HITDIST, OUT_SPEC_RADIANCE_HITDIST
+        // OUTPUTS - OUT_DIFF_RADIANCE, OUT_SPEC_RADIANCE
         RELAX_DIFFUSE_SPECULAR,
 
         // INPUTS - IN_DIFF_SH0, IN_DIFF_SH1, IN_SPEC_SH0, IN_SPEC_SH1 (IN_DIFF_CONFIDENCE, IN_SPEC_CONFIDENCE, IN_DISOCCLUSION_THRESHOLD_MIX)

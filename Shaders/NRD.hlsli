@@ -29,14 +29,14 @@ NOISY INPUTS:
     Radiance and hit distance:
         - https://github.com/NVIDIA-RTX/NRD#noisy-inputs
 
-    float compressedHitDist:
-        - logically same as "hitDist", but compressed to [0; 2] using "REBLUR_FrontEnd_CompressHitDist"
-        - REBLUR must use matching compression parameters from "nrd::ReblurHitDistanceParameters"
-        - all REBLUR modes, including OCCLUSION, preserve compressed distances in [0; 2]
+    float normHitDist:
+        - logically same as "hitDist", but normalized using "REBLUR_FrontEnd_GetNormHitDist"
+        - REBLUR must use matching normalization parameters from "nrd::ReblurHitDistanceParameters"
+        - OCCLUSION variants use linear normalization with clamping to [0; 1], representing AO / SO
+        - other variants use nonlinear normalization to [0; 2] for denoising guidance and output history length
         - AO can be used to emulate 2nd+ diffuse bounces
         - SO can be used to adjust IBL lighting
-        - use "REBLUR_BackEnd_UnpackOcclusion" to convert the output distance to AO / SO in [0; 1]
-        - do not saturate history length or signed directional coefficients; resolve directional occlusion before final saturation
+        - resolve directional occlusion before final saturation
 
     float distanceToOccluder:
         - distance to occluder, must follow the rules:
@@ -561,7 +561,7 @@ float3 _NRD_EnvironmentTerm_Rtg( float3 Rf0, float NoV, float roughness )
     return saturate( Rf0 * scale + bias );
 }
 
-// Hit distance compression scale
+// Hit distance normalization
 float _NRD_GetSpecMagicCurve( float roughness, float power )
 {
     // https://www.desmos.com/calculator/fb1h5kiouj
@@ -571,7 +571,7 @@ float _NRD_GetSpecMagicCurve( float roughness, float power )
     return f;
 }
 
-float _REBLUR_GetHitDistanceCompressionScale( float viewZ, float3 hitDistParams, float roughness )
+float _REBLUR_GetHitDistanceNormalization( float viewZ, float3 hitDistParams, float roughness )
 {
     float smc = _NRD_GetSpecMagicCurve( roughness, 0.5 );
 
@@ -590,13 +590,12 @@ struct NRD_SG
 {
     float c0;
     float2 chroma;
-    float special;
 
     float3 c1;
     float sharpness;
 };
 
-NRD_SG _NRD_SG_Create( float3 radiance, float3 direction, float special )
+NRD_SG _NRD_SG_Create( float3 radiance, float3 direction )
 {
     float3 YCoCg = _NRD_LinearToYCoCg( radiance );
 
@@ -604,7 +603,6 @@ NRD_SG _NRD_SG_Create( float3 radiance, float3 direction, float special )
     sg.c0 = YCoCg.x;
     sg.chroma = YCoCg.yz;
     sg.c1 = direction * YCoCg.x;
-    sg.special = special;
     sg.sharpness = 0.0; // computed in resolve
 
     return sg;
@@ -794,65 +792,64 @@ void NRD_FrontEnd_SpecHitDistAveraging_End( inout float accumulatedSpecHitDist )
 
 // FRONT-END
 
-// Compress hit distance to [0; 2] for all REBLUR modes, with hitDist == f mapping to 1.
-// Preserve this range during denoising and convert to AO / SO with "REBLUR_BackEnd_UnpackOcclusion".
+// Normalize hit distance to [0; 1] for occlusion or [0; 2] for other REBLUR modes.
 // https://www.desmos.com/calculator/7d8qjggcl1
-float REBLUR_FrontEnd_CompressHitDist( float hitDist, float viewZ, float3 hitDistParams, float roughness )
+float REBLUR_FrontEnd_GetNormHitDist( float hitDist, float viewZ, float3 hitDistParams, float roughness, bool occlusion )
 {
-    float f = _REBLUR_GetHitDistanceCompressionScale( viewZ, hitDistParams, roughness );
+    float f = _REBLUR_GetHitDistanceNormalization( viewZ, hitDistParams, roughness );
 
-    return 2.0 * ( hitDist / ( hitDist + f ) );
+    return occlusion ? saturate( hitDist / f ) : 2.0 * ( hitDist / ( hitDist + f ) );
 }
 
-// Decompress hit distance back to the original units.
-// Use the same compression parameters, viewZ and roughness as for compression
-float REBLUR_DecompressHitDist( float compressedHitDist, float viewZ, float3 hitDistParams, float roughness )
+// Scale normalized hit distance back to units. Occlusion normalization loses distances above the normalization scale
+float REBLUR_GetHitDist( float normHitDist, float viewZ, float3 hitDistParams, float roughness, bool occlusion )
 {
-    float scale = _REBLUR_GetHitDistanceCompressionScale( viewZ, hitDistParams, roughness );
+    float scale = _REBLUR_GetHitDistanceNormalization( viewZ, hitDistParams, roughness );
 
-    // Keep sky decoding finite when storage rounds compressed distance to 2
-    float h = compressedHitDist / max( 2.0 - compressedHitDist, 1.0 / 32768.0 );
+    // Keep sky decoding finite when storage rounds normalized distance to 2
+    float h = occlusion ? normHitDist : normHitDist / max( 2.0 - normHitDist, 1.0 / 32768.0 );
 
     return h * scale;
 }
 
-float REBLUR_ClampCompressedHitDist( float compressedHitDist )
+// Clamp normalized hit distance to the extended [0; 2] range
+float REBLUR_ClampNormHitDist( float normHitDist )
 {
-    return 2.0 * saturate( compressedHitDist * 0.5 ); // same as clamp( compressedHitDist, 0.0, 2.0 )
+    return 2.0 * saturate( normHitDist * 0.5 );
 }
 
 // X => IN_DIFF_RADIANCE_HITDIST
 // X => IN_SPEC_RADIANCE_HITDIST
-// "compressedHitDist" must be computed by "REBLUR_FrontEnd_CompressHitDist"
-float4 REBLUR_FrontEnd_PackRadianceAndCompressedHitDist( float3 radiance, float compressedHitDist, bool sanitize )
+// "normHitDist" must be computed by "REBLUR_FrontEnd_GetNormHitDist"
+float4 REBLUR_FrontEnd_PackRadianceAndNormHitDist( float3 radiance, float normHitDist, bool sanitize )
 {
     if( sanitize )
     {
         radiance = _NRD_IsInvalid( radiance ) ? float3( 0, 0, 0 ) : clamp( radiance, 0, NRD_FP16_MAX );
-        compressedHitDist = _NRD_IsInvalid( compressedHitDist ) ? 0 : REBLUR_ClampCompressedHitDist( compressedHitDist );
+        normHitDist = _NRD_IsInvalid( normHitDist ) ? 0 : REBLUR_ClampNormHitDist( normHitDist );
     }
 
     radiance = _NRD_LinearToYCoCg( radiance );
 
-    return float4( radiance, compressedHitDist );
+    return float4( radiance, normHitDist );
 }
 
 // X => IN_DIFF_SH0 and IN_DIFF_SH1
 // X => IN_SPEC_SH0 and IN_SPEC_SH1
-// "compressedHitDist" must be computed by "REBLUR_FrontEnd_CompressHitDist"
-float4 REBLUR_FrontEnd_PackSh( float3 radiance, float compressedHitDist, float3 direction, out float4 out1, bool sanitize )
+// "normHitDist" must be computed by "REBLUR_FrontEnd_GetNormHitDist"
+float4 REBLUR_FrontEnd_PackSh( float3 radiance, float normHitDist, float3 direction, out float4 out1, bool sanitize )
 {
     if( sanitize )
     {
         radiance = _NRD_IsInvalid( radiance ) ? float3( 0, 0, 0 ) : clamp( radiance, 0, NRD_FP16_MAX );
-        compressedHitDist = _NRD_IsInvalid( compressedHitDist ) ? 0 : REBLUR_ClampCompressedHitDist( compressedHitDist );
+        normHitDist = _NRD_IsInvalid( normHitDist ) ? 0 : REBLUR_ClampNormHitDist( normHitDist );
         direction = _NRD_IsInvalid( direction ) ? float3( 0, 0, 0 ) : clamp( direction, -1.0, 1.0 );
     }
 
-    NRD_SG sg = _NRD_SG_Create( radiance, direction, compressedHitDist );
+    NRD_SG sg = _NRD_SG_Create( radiance, direction );
 
     // IN_DIFF_SH0 / IN_SPEC_SH0
-    float4 out0 = float4( sg.c0, sg.chroma, sg.special );
+    float4 out0 = float4( sg.c0, sg.chroma, normHitDist );
 
     // IN_DIFF_SH1 / IN_SPEC_SH1
     out1 = float4( sg.c1, sg.sharpness );
@@ -861,34 +858,28 @@ float4 REBLUR_FrontEnd_PackSh( float3 radiance, float compressedHitDist, float3 
 }
 
 // X => IN_DIFF_DIRECTION_HITDIST
-// "compressedHitDist" must be computed by "REBLUR_FrontEnd_CompressHitDist"
-float4 REBLUR_FrontEnd_PackDirectionalOcclusion( float3 direction, float compressedHitDist, bool sanitize )
+// "normHitDist" must be computed by "REBLUR_FrontEnd_GetNormHitDist"
+float4 REBLUR_FrontEnd_PackDirectionalOcclusion( float3 direction, float normHitDist, bool sanitize )
 {
     if( sanitize )
     {
         direction = _NRD_IsInvalid( direction ) ? float3( 0, 0, 0 ) : clamp( direction, -1.0, 1.0 );
-        compressedHitDist = _NRD_IsInvalid( compressedHitDist ) ? 0 : REBLUR_ClampCompressedHitDist( compressedHitDist );
+        normHitDist = _NRD_IsInvalid( normHitDist ) ? 0 : REBLUR_ClampNormHitDist( normHitDist );
     }
 
-    NRD_SG sg = _NRD_SG_Create( compressedHitDist.xxx, direction, compressedHitDist );
+    NRD_SG sg = _NRD_SG_Create( normHitDist.xxx, direction );
 
     return float4( sg.c1, sg.c0 );
 }
 
 // BACK-END
 
-// Convert a compressed hit distance to [0; 1] for occlusion
-float REBLUR_BackEnd_UnpackOcclusion( float data )
-{
-    return saturate( data );
-}
-
-// OUT_DIFF_RADIANCE_HITDIST => X
-// OUT_SPEC_RADIANCE_HITDIST => X
+// OUT_DIFF_RADIANCE => X
+// OUT_SPEC_RADIANCE => X
 float4 REBLUR_BackEnd_UnpackRadiance( float4 data )
 {
     data.xyz = _NRD_YCoCgToLinear( data.xyz );
-    // data.w contains compressed hit distance or history length
+    // data.w contains history length
 
     return data;
 }
@@ -900,11 +891,17 @@ NRD_SG REBLUR_BackEnd_UnpackSh( float4 sh0, float3 sh1 )
     NRD_SG sg;
     sg.c0 = sh0.x;
     sg.chroma = sh0.yz;
-    sg.special = sh0.w; // compressed hit distance or history length
     sg.c1 = sh1;
     sg.sharpness = 0.0; // computed in resolve
 
     return sg;
+}
+
+NRD_SG REBLUR_BackEnd_UnpackSh( float4 sh0, float3 sh1, out float historyLength )
+{
+    historyLength = sh0.w;
+
+    return REBLUR_BackEnd_UnpackSh( sh0, sh1 );
 }
 
 // OUT_DIFF_DIRECTION_HITDIST => X
@@ -913,7 +910,6 @@ NRD_SG REBLUR_BackEnd_UnpackDirectionalOcclusion( float4 data )
     NRD_SG sg;
     sg.c0 = data.w;
     sg.chroma = float2( 0, 0 );
-    sg.special = data.w; // compressed hit distance or history length
     sg.c1 = data.xyz;
     sg.sharpness = 0.0; // computed in resolve
 
@@ -961,8 +957,8 @@ float4 RELAX_FrontEnd_PackSh( float3 radiance, float hitDist, float3 direction, 
 
 // BACK-END
 
-// OUT_DIFF_RADIANCE_HITDIST => X
-// OUT_SPEC_RADIANCE_HITDIST => X
+// OUT_DIFF_RADIANCE => X
+// OUT_SPEC_RADIANCE => X
 float4 RELAX_BackEnd_UnpackRadiance( float4 data )
 {
     // data.w contains history length
@@ -977,11 +973,17 @@ NRD_SG RELAX_BackEnd_UnpackSh( float4 sh0, float3 sh1 )
     NRD_SG sg;
     sg.c0 = sh0.x;
     sg.chroma = sh0.yz;
-    sg.special = sh0.w; // history length
     sg.c1 = sh1;
     sg.sharpness = 0.0;
 
     return sg;
+}
+
+NRD_SG RELAX_BackEnd_UnpackSh( float4 sh0, float3 sh1, out float historyLength )
+{
+    historyLength = sh0.w;
+
+    return RELAX_BackEnd_UnpackSh( sh0, sh1 );
 }
 
 //=================================================================================================================================

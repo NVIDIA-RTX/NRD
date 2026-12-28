@@ -108,8 +108,8 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
         float NoD = abs( dot( Nv, Dv.xyz ) );
         float smc = GetSpecMagicCurve( ROUGHNESS, 0.5 ); // 0.5 matches previously used "sqrt( ROUGHNESS )" and fixes "roughnes < 0.1"
 
-        float compressedHitDist = ExtractHitDist( result );
-        float hitDist = REBLUR_DecompressHitDist( compressedHitDist, viewZ, gHitDistSettings.xyz, ROUGHNESS );
+        float normHitDist = ExtractHitDist( result );
+        float hitDist = REBLUR_GetHitDist( normHitDist, viewZ, gHitDistSettings.xyz, ROUGHNESS, ( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO ) );
         float hitDistFactor = GetHitDistFactor( hitDist, frustumSize ); // using "hitDist * NoD" worsens denoising at glancing angles
 
         // Blur radius
@@ -245,7 +245,7 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
         #if( REBLUR_SPATIAL_PASS == REBLUR_PRE_PASS && REBLUR_SPATIAL_LOBE == REBLUR_SPEC )
             // Min hit distance for tracking, ignoring 0 values ( which still can be produced by VNDF sampling )
             // TODO: if trimming is off min hitDist can come from samples with very low probabilities, it worsens reprojection
-            float hs = REBLUR_DecompressHitDist( ExtractHitDist( s ), zs, gHitDistSettings.xyz, Ns.w );
+            float hs = REBLUR_GetHitDist( ExtractHitDist( s ), zs, gHitDistSettings.xyz, Ns.w, ( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO ) );
             float geometryWeight = w * NoV * float( hs != 0.0 );
             if( Rng::Hash::GetFloat( ) < geometryWeight )
                 hitDistForTracking = min( hitDistForTracking, hs );
@@ -285,7 +285,7 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
 
         // Keep hit distances unprocessed to avoid bias and self-inference
     #if( REBLUR_SPATIAL_PASS != REBLUR_PRE_PASS && NRD_MODE != NRD_MODE_OCCLUSION && NRD_MODE != NRD_MODE_DO )
-        result.w = compressedHitDist;
+        result.w = normHitDist;
     #endif
 
 #if( REBLUR_SPATIAL_PASS == REBLUR_PRE_PASS )
@@ -329,7 +329,7 @@ license agreement from NVIDIA CORPORATION is strictly prohibited.
 
 #if( REBLUR_SPATIAL_PASS == REBLUR_POST_BLUR && TEMPORAL_STABILIZATION == 0 )
     #if( NRD_MODE != NRD_MODE_OCCLUSION && NRD_MODE != NRD_MODE_DO )
-        result.w = gReturnHistoryLengthInsteadOfOcclusion != 0 ? ACCUM_SPEED : result.w;
+        result.w = ACCUM_SPEED;
     #endif
 
     NRD_SURFACE( OUTPUT_COPY, pixelPos ) = result;

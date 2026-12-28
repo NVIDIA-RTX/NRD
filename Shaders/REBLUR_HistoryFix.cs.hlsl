@@ -28,12 +28,12 @@ void Preload( uint2 sharedPos, int2 globalPos )
     float viewZ = UnpackViewZ( NRD_SURFACE( gIn_ViewZ, globalPos ) );
 
     #if( NRD_HAS_DIFF )
-        float diffFast = UnpackFastHistory( NRD_SURFACE( gIn_DiffFast, globalPos ) );
+        float diffFast = NRD_SURFACE( gIn_DiffFast, globalPos );
         s_DiffLuma[ sharedPos.y ][ sharedPos.x ] = !IsInDenoisingRange( viewZ ) ? REBLUR_INVALID : diffFast;
     #endif
 
     #if( NRD_HAS_SPEC )
-        float specFast = UnpackFastHistory( NRD_SURFACE( gIn_SpecFast, globalPos ) );
+        float specFast = NRD_SURFACE( gIn_SpecFast, globalPos );
         s_SpecLuma[ sharedPos.y ][ sharedPos.x ] = !IsInDenoisingRange( viewZ ) ? REBLUR_INVALID : specFast;
     #endif
 }
@@ -110,7 +110,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
 
         float diffNonLinearAccumSpeed = 1.0 / ( 1.0 + frameNum.x );
 
-        float hitDist = REBLUR_DecompressHitDist( ExtractHitDist( diff ), viewZ, gHitDistSettings.xyz, 1.0 );
+        float hitDist = REBLUR_GetHitDist( ExtractHitDist( diff ), viewZ, gHitDistSettings.xyz, 1.0, ( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO ) );
         float hitDistFactor = GetHitDistFactor( hitDist, frustumSize );
         hitDist = ExtractHitDist( diff );
 
@@ -215,7 +215,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         float diffFastCenter = s_DiffLuma[ smemPos.y ][ smemPos.x ];
         diffFastCenter = lerp( diffLuma, diffFastCenter, f );
 
-        NRD_SURFACE( gOut_DiffFast, pixelPos ) = PackFastHistory( diffFastCenter );
+        NRD_SURFACE( gOut_DiffFast, pixelPos ) = diffFastCenter;
 
         // Local variance
         float diffFastM1 = diffFastCenter;
@@ -306,13 +306,13 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         float smc = GetSpecMagicCurve( roughness );
         float specNonLinearAccumSpeed = 1.0 / ( 1.0 + frameNum.y );
 
-        float hitDist = REBLUR_DecompressHitDist( ExtractHitDist( spec ), viewZ, gHitDistSettings.xyz, roughness );
+        float hitDist = REBLUR_GetHitDist( ExtractHitDist( spec ), viewZ, gHitDistSettings.xyz, roughness, ( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO ) );
         #if( NRD_MODE != NRD_MODE_OCCLUSION )
             // "gIn_SpecHitDistForTracking" is better for low roughness, but doesn't suit for high roughness ( because it's min )
             hitDist = lerp( NRD_SURFACE( gIn_SpecHitDistForTracking, pixelPos ), hitDist, smc );
         #endif
         float hitDistFactor = GetHitDistFactor( hitDist, frustumSize );
-        hitDist = REBLUR_FrontEnd_CompressHitDist( hitDist, viewZ, gHitDistSettings.xyz, roughness );
+        hitDist = REBLUR_FrontEnd_GetNormHitDist( hitDist, viewZ, gHitDistSettings.xyz, roughness, ( NRD_MODE == NRD_MODE_OCCLUSION || NRD_MODE == NRD_MODE_DO ) );
 
         // Stride between taps
         stride.y *= lerp( 0.25 + 0.75 * Math::Sqrt01( hitDistFactor ), 1.0, specNonLinearAccumSpeed ); // "hitDistFactor" is very noisy and breaks nice patterns
@@ -419,7 +419,7 @@ NRD_EXPORT void NRD_CS_MAIN( NRD_CS_MAIN_ARGS )
         float specFastCenter = s_SpecLuma[ smemPos.y ][ smemPos.x ];
         specFastCenter = lerp( specLuma, specFastCenter, f );
 
-        NRD_SURFACE( gOut_SpecFast, pixelPos ) = PackFastHistory( specFastCenter );
+        NRD_SURFACE( gOut_SpecFast, pixelPos ) = specFastCenter;
 
         // Local variance
         float specFastM1 = specFastCenter;

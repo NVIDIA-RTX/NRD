@@ -214,7 +214,7 @@ namespace nrd
     const uint32_t REBLUR_MAX_HISTORY_FRAME_NUM = 63;
     const float REBLUR_DEFAULT_ACCUMULATION_TIME = 0.5f; // sec
 
-    // See "NRD.hlsli/_REBLUR_GetHitDistanceCompressionScale"
+    // See "NRD.hlsli/_REBLUR_GetHitDistanceNormalization"
     struct ReblurHitDistanceParameters
     {
         // (units > 0) - constant value
@@ -223,7 +223,7 @@ namespace nrd
         // (> 0) - viewZ based linear scale (1 m - 10 cm, 10 m - 1 m, 100 m - 10 m)
         float B = 0.1f;
 
-        // (>= 1) - roughness based scale, values > 1 increase the compression scale for low roughness
+        // (>= 1) - roughness based scale, values > 1 increase the normalization scale for low roughness
         float C = 20.0f;
     };
 
@@ -343,10 +343,6 @@ namespace nrd
         // specular pre-pass for tracking purposes only (use with care)
         bool usePrepassOnlyForSpecularMotionEstimation = false;
 
-        // Allows to get diffuse or specular history length in ".w" channel of the output instead of compressed hit distance.
-        // Diffuse history length shows disocclusions, specular history length is more complex and includes accelerations of various kinds caused by specular tracking.
-        // History length is measured in frames, it can be in "[0; maxAccumulatedFrameNum]" range
-        bool returnHistoryLengthInsteadOfOcclusion = false;
     };
 
     //====================================================================================================================================================

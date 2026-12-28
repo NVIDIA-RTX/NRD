@@ -533,7 +533,7 @@ nrd::Result nrd::InstanceImpl::GetComputeDispatches(const Identifier* identifier
             const InternalDispatchDesc& internalDispatchDesc = m_Dispatches[m_DispatchClearIndex[clearResource.isInteger ? 1 : 0]];
 
             bool isInput = clearResource.resource.type >= ResourceType::IN_MV && clearResource.resource.type <= ResourceType::IN_SIGNAL;
-            bool isOutput = clearResource.resource.type >= ResourceType::OUT_DIFF_RADIANCE_HITDIST && clearResource.resource.type <= ResourceType::OUT_VALIDATION;
+            bool isOutput = clearResource.resource.type >= ResourceType::OUT_DIFF_RADIANCE && clearResource.resource.type <= ResourceType::OUT_VALIDATION;
             bool useRect = isInput || isOutput || clearResource.resource.type == ResourceType::PERMANENT_POOL;
 
             uint16_t w = useRect ? m_CommonSettings.rectSize[0] : DivideUp(m_CommonSettings.resourceSize[0], clearResource.downsampleFactor);
