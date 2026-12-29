@@ -740,50 +740,46 @@ void NRD_MaterialFactors( float3 N, float3 V, float3 albedo, float3 Rf0, float r
 // FRONT-END - SPECULAR HIT DISTANCE AVERAGING ( paths / pixel > 1 )
 //=================================================================================================================================
 
-// NRD uses hit distances:
+// NRD uses hit distances for 2 purposes:
 // - to guide denoising
 //   - REBLUR: throughout the entire pipeline
 //   - RELAX: in the "Pre Pass" only
 // - to compute specular motion
 // To compute specular motion "Pre Pass" outputs "min hit distance in some area" to the "Temporal Accumulation" pass for further processing.
-// This information doesn't affect the original hit distances, which are needed for denoising guidance. This works as expected
-
-// PROBLEM: If multiple paths are computed on the application side, the only thing we can do without changing the API is to find the
-// "min hit distance" on the fly. It's a lesser evil that still offers proper specular motion. "Min hit distance" is suboptimal for denoising
-// guidance, but it's acceptable. It's an interim solution for now, because NRD in its current form was designed to work with 1 path / pixel.
-
-// TODO: the problem above may be solved in two ways:
-// - use hit distances only for denoising guidance and introduce "IN_SPEC_MV" inputs coming from the application side
-//   - PROS: simple for NRD
-//   - CONS: a major pain for the application ( even if some helpers are provided )
-// - introduce a new input "IN_MIN_HIT_DISTANCE" ( use current hit distance input, encoded into the ".w" channel, for denoising guidance as usual )
+// This information doesn't affect the original hit distances, which are needed for denoising guidance.
+// PROBLEM:
+// But if multiple paths are computed on the application side, the only thing we can do without changing the API is to mix hit distances
+// in one way or another without separation into 2 guides.
+// SOLUTIONS:
+// - (NoGo) use hit distances only for denoising guidance and introduce "IN_SPEC_MV" inputs coming from the application side (DLSS-RR way)
+//   - PROS: easy for NRD
+//   - CONS: a major pain in the ass for the application ( even if some helpers are provided )
+// - (maybe) introduce a new input "IN_MIN_HIT_DISTANCE" ( use current hit distance input, encoded into the ".w" channel, for denoising guidance as usual )
 //   - PROS: flexible and easy to use ( assuming simple helpers are provided )
 //   - CONS: negligible overhead from the new input
-
-#define _NRD_INF_INTERNAL 3.40282347e+38
+// - (simple and robust) take any non-zero hit distance across all samples
 
 float NRD_FrontEnd_SpecHitDistAveraging_Begin( )
 {
-    return _NRD_INF_INTERNAL;
+    return 0.0;
 }
 
-float NRD_FrontEnd_TrimHitDistance( float hitDist, float threshold ) // optional
+void NRD_FrontEnd_SpecHitDistAveraging_Add( inout float accumulatedSpecHitDist, float hitDist )
+{
+    accumulatedSpecHitDist = hitDist != 0.0 ? hitDist : accumulatedSpecHitDist;
+}
+
+void NRD_FrontEnd_SpecHitDistAveraging_End( inout float accumulatedSpecHitDist )
+{
+}
+
+// Optional
+float NRD_FrontEnd_TrimHitDistance( float hitDist, float threshold )
 {
     // Sampling can produce rays pointing inside the surface, leading to "hitDist = 0". But due to ray offsetting actual "hitDist" can be a very
     // small value in this case. Since NRD has been designed to handle "hitDist = 0" case, accidentally small "hitDist" values better trim to 0
 
     return hitDist < threshold ? 0.0 : hitDist;
-}
-
-void NRD_FrontEnd_SpecHitDistAveraging_Add( inout float accumulatedSpecHitDist, float hitDist )
-{
-    // TODO: for high roughness it can be blended to average
-    accumulatedSpecHitDist = min( accumulatedSpecHitDist, hitDist == 0.0 ? _NRD_INF_INTERNAL : hitDist );
-}
-
-void NRD_FrontEnd_SpecHitDistAveraging_End( inout float accumulatedSpecHitDist )
-{
-    accumulatedSpecHitDist = accumulatedSpecHitDist == _NRD_INF_INTERNAL ? 0.0 : accumulatedSpecHitDist;
 }
 
 //=================================================================================================================================
